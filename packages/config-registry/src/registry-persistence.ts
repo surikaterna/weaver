@@ -192,7 +192,7 @@ function parsePersistedSchema(schema: unknown) {
   return objectConfigurationPropertySchemaSchema.parse(schema);
 }
 
-function validatePersistedEntry(
+export function validatePersistedEntry(
   environment: string,
   path: string,
   entry: PersistedSchemaEntry,
@@ -205,7 +205,7 @@ function validatePersistedEntry(
   else validatePersistedFragment(path, entry);
 }
 
-function validatePersistedSlot(
+export function validatePersistedSlot(
   environment: string,
   path: string,
   slot: z.infer<typeof fragmentSlotRegistrationMetadataSchema>,

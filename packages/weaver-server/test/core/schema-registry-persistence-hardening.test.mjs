@@ -117,35 +117,13 @@ describe("persistent schema registry hardening", () => {
     });
   });
 
-  test("serializes reserved dictionary keys as own properties", () => {
-    const metadata = serviceMetadata("/svc", "constructor");
-    const serialized = serializeRegistry({
-      schemas: new Map([
-        [
-          "/svc:constructor",
-          {
-            kind: "service",
-            path: "/svc",
-            schema: { type: "object" },
-            environment: "constructor",
-            metadata,
-          },
-        ],
-      ]),
-      slots: new Map(),
-    });
-
-    expect(Object.hasOwn(serialized.environments, "constructor")).toBe(true);
-    expect(serialized.environments.constructor.schemas["/svc"]).toEqual({
-      kind: "service",
-      schema: {
-        encoding: "weaver.configuration-property-schema-graph",
-        version: 1,
-        root: 0,
-        nodes: [{ type: "object" }],
-      },
-      metadata,
-    });
+  test("refuses to serialize a reserved environment even with a matching tuple key", () => {
+    for (const environment of reservedEnvironments) {
+      const metadata = serviceMetadata("/svc", environment);
+      const state = { schemas: new Map([[JSON.stringify(["/svc",environment]),
+        { kind:"service", path:"/svc", schema:{type:"object"}, environment, metadata }]]), slots:new Map() };
+      expect(() => serializeRegistry(state)).toThrow("Invalid registry persistence data");
+    }
   });
 
   test("rejects non-object service and fragment roots during hydration", async () => {
