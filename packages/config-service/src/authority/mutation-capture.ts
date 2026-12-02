@@ -25,7 +25,7 @@ export function captureMutations(
     state.schemaFence
   )
     throw createWeaverError("WRITE_UNAVAILABLE", "Mutations are unavailable");
-  if (state.writeHookActive)
+  if (state.writeHookActive || state.hookScope?.active())
     throw createWeaverError("FORBIDDEN", "Authority callback reentry denied");
   const principal = registry.current(token).snapshot;
   const captured = configurationMutationCommandsSchema.safeParse(input);

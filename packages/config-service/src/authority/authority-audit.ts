@@ -6,6 +6,7 @@ import {
   createWeaverError,
   type TrustedPrincipalSnapshot,
 } from "@weaver-conf/config-types";
+import { createHookScope } from "#hook-scope";
 import type { RootState } from "../root-state";
 
 export function invokeWriteHook<T>(state: RootState, hook: () => T): T {
@@ -17,6 +18,13 @@ export function invokeWriteHook<T>(state: RootState, hook: () => T): T {
   } finally {
     state.writeHookActive = false;
   }
+}
+export function invokeAwaitedHook<T>(
+  state: RootState,
+  hook: () => T | Promise<T>,
+): Promise<T> {
+  state.hookScope ??= createHookScope();
+  return state.hookScope.run(() => invokeWriteHook(state, hook));
 }
 export async function auditWrite(
   state: RootState,
@@ -38,7 +46,7 @@ export async function auditWrite(
         ? {}
         : { commandIndex: ticket.commandIndex }),
     });
-    await invokeWriteHook(state, () => audit(record));
+    await invokeAwaitedHook(state, () => audit(record));
   } catch {
     try {
       consoleLogger.error("[audit] configuration audit failed");

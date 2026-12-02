@@ -21,7 +21,7 @@ export function prepareIdentity(
 ): Promise<void> {
   assertReadable(state);
   guard();
-  if (state.writeHookActive)
+  if (state.writeHookActive || state.hookScope?.active())
     throw createWeaverError("FORBIDDEN", "Authority callback reentry denied");
   const key = identityKey(identity);
   if (state.ready.has(key)) return Promise.resolve();

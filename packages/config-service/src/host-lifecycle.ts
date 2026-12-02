@@ -17,7 +17,7 @@ function admitFlush(state: RootState): void {
     );
   if (state.writeFence)
     throw createWeaverError("WRITE_UNAVAILABLE", "Mutations are fenced");
-  if (state.writeHookActive)
+  if (state.writeHookActive || state.hookScope?.active())
     throw createWeaverError(
       "WRITE_UNAVAILABLE",
       "Host hook reentry is unavailable",

@@ -10,7 +10,7 @@ import type { LoadedContribution } from "../hydration";
 import type { IdentitySnapshot } from "../identity-snapshots";
 import { currentIdentity } from "../identity-state";
 import type { RootState } from "../root-state";
-import { invokeWriteHook } from "./authority-audit";
+import { invokeAwaitedHook } from "./authority-audit";
 import { selectGrant } from "./authorization-requests";
 import { validateMutationSelection } from "./mutation-capture";
 import { checkedSessionMutation } from "./session-mutations";
@@ -120,7 +120,7 @@ export async function authorizeMutation(
   );
   let decision: unknown;
   try {
-    decision = await invokeWriteHook(state, () =>
+    decision = await invokeAwaitedHook(state, () =>
       state.factory.host.hostAuthority?.authorizeWrite(
         ticket.principal,
         request,

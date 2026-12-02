@@ -65,6 +65,10 @@ export function prepareView(
   selection: ConfigurationReaderSelection,
   guard: () => void,
 ): Promise<void> {
+  if (state.writeHookActive || state.hookScope?.active())
+    return Promise.reject(
+      createWeaverError("FORBIDDEN", "Authority callback reentry denied"),
+    );
   return state.queue.enqueue(() => {
     assertReadable(state);
     guard();

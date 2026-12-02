@@ -19,7 +19,7 @@ export function sanitizedAuthorityError(error: unknown) {
       : undefined;
   return authorityError(code ?? "INTERNAL_ERROR");
 }
-export function authorityFailure(error: unknown): RestResponse {
+export function authorityFailure(error: unknown) {
   const safe = sanitizedAuthorityError(error);
   return {
     status: httpStatusForError(safe.code),

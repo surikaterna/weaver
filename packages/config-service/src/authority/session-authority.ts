@@ -108,7 +108,8 @@ async function operation<T>(
 ): Promise<Result<T, WeaverError>> {
   try {
     access.registry.current(access.token);
-    if (access.state.writeHookActive) forbidden();
+    if (access.state.writeHookActive || access.state.hookScope?.active())
+      forbidden();
     const execute = prepare();
     return { ok: true, value: await access.state.queue.enqueue(execute) };
   } catch (error) {

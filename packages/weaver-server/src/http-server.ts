@@ -26,9 +26,15 @@ function isJsonParseError(error: unknown): boolean {
 export async function startHttpServer(options: {
   port: number;
   handleRequest: RequestHandler;
+  errorResponse?: (invalidBody: boolean) => {
+    status: number;
+    body: unknown;
+    headers: Record<string, string>;
+  };
 }): Promise<HttpServer> {
   const app = express();
   app.set("trust proxy", "loopback");
+  if (options.errorResponse) app.disable("etag");
 
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: false }));
@@ -45,6 +51,11 @@ export async function startHttpServer(options: {
     (error: unknown, _req: Request, res: Response, next: NextFunction) => {
       if (res.headersSent) {
         next(error);
+        return;
+      }
+      if (options.errorResponse) {
+        const failure = options.errorResponse(isJsonParseError(error));
+        res.status(failure.status).set(failure.headers).json(failure.body);
         return;
       }
       if (isJsonParseError(error)) {

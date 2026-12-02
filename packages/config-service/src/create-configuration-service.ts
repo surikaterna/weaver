@@ -165,6 +165,14 @@ function rootMethods(
 }
 
 function dispose(state: RootState): Promise<Result<undefined, WeaverError>> {
+  if (state.writeHookActive || state.hookScope?.active())
+    return Promise.resolve({
+      ok: false,
+      error: {
+        code: "FORBIDDEN",
+        message: "Disposal during a host hook is unavailable",
+      },
+    });
   if (state.disposal) return state.disposal;
   state.disposed = true;
   stopSessionTimers(state);

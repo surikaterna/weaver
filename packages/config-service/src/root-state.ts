@@ -3,6 +3,7 @@ import {
   type Result,
   type WeaverError,
 } from "@weaver-conf/config-types";
+import type { HookScope } from "#hook-scope";
 import { validateAuthLayers } from "./authority/authority-contract-capture";
 import type { createHostAuthority } from "./authority/host-authority";
 import type { SessionReference } from "./authority/session-bindings";
@@ -29,6 +30,7 @@ export interface RootState {
   authority?: ReturnType<typeof createHostAuthority>;
   disposed: boolean;
   writeHookActive?: boolean;
+  hookScope?: HookScope;
   writeFence?: readonly string[];
   schemaFence?: readonly string[];
   reloadFailures?: readonly string[];

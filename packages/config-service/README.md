@@ -560,3 +560,10 @@ Schema uncertainty discards owned sessions without exposing payload or clearing 
 fence. Disposal cancels timers before draining accepted work, then clears owned
 controllers without disposing borrowed ordinary providers. Sessions never persist
 into backing files or survive root recreation. No HTTP/SSE/SCOMP endpoint is added.
+
+Async authorization and audit delivery are awaited. Queue-bound calls made by an
+awaited hook must not wait on their own completion. Node isolates this guard by
+async call context: unrelated requests still queue normally. Browsers without
+portable async context reject new queue-bound calls on that root while an async
+hook is outstanding. Prefer short hooks; slow logging can hand records off to
+an independently managed sink. Synchronous reader access stays synchronous.

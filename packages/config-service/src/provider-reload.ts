@@ -31,7 +31,10 @@ function admitReload(
   cause: "reload" | "external",
 ) {
   assertReadable(state);
-  if (state.writeHookActive)
+  if (
+    state.writeHookActive ||
+    (cause !== "external" && state.hookScope?.active())
+  )
     throw createWeaverError(
       "WRITE_UNAVAILABLE",
       "Host hook reentry is unavailable",

@@ -16,7 +16,7 @@ import {
 } from "@weaver-conf/config-types";
 import { errorData } from "../resource-ownership";
 import { assertLive, type RootState } from "../root-state";
-import { auditWrite, invokeWriteHook } from "./authority-audit";
+import { auditWrite, invokeAwaitedHook } from "./authority-audit";
 import { registryStore } from "./registry-storage";
 import {
   checkSchemaRevision,
@@ -53,7 +53,7 @@ export function registerSchema(
     );
     const check = registrationGuard(state, registry, token, principal);
     check();
-    if (state.writeHookActive)
+    if (state.writeHookActive || state.hookScope?.active())
       throw createWeaverError("FORBIDDEN", "Authority callback reentry denied");
     const { request, authorization } = captureRegistration(input, principal);
     const capturedOptions = schemaOperationOptionsSchema.parse(
@@ -122,7 +122,7 @@ async function authorize(state: RootState, ticket: AuditTicket): Promise<void> {
   try {
     const host = state.factory.host.hostAuthority;
     if (!host) throw new Error();
-    const result = await invokeWriteHook(state, () =>
+    const result = await invokeAwaitedHook(state, () =>
       host.authorizeWrite(ticket.principal, ticket.request),
     );
     if (authorizationDecisionSchema.safeParse(result).data !== "allowed")

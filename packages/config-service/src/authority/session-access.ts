@@ -15,7 +15,7 @@ import { currentIdentity } from "../identity-state";
 import { identityKey } from "../layer-stack";
 import { assertLive, type RootState } from "../root-state";
 import { deriveView } from "../view-snapshots";
-import { invokeWriteHook } from "./authority-audit";
+import { invokeAwaitedHook } from "./authority-audit";
 import { selectGrant } from "./authorization-requests";
 import {
   type createCapabilityRegistry,
@@ -170,7 +170,7 @@ export async function authorizeSession(
   checkSessionAccess(access, request, ref);
   let decision: unknown;
   try {
-    decision = await invokeWriteHook(access.state, () =>
+    decision = await invokeAwaitedHook(access.state, () =>
       access.state.factory.host.hostAuthority.authorizeWrite(
         access.principal,
         request,
