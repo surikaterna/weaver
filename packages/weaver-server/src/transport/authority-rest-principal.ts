@@ -79,10 +79,19 @@ function selectedNamespace(
   principal: TrustedPrincipalSnapshot,
   selected: SelectedAuthorityRequest,
 ) {
+  const operation =
+    selected.method === "GET"
+      ? selected.inspect
+        ? "inspect"
+        : "read"
+      : "write";
   const matching = principal.grants
     .filter((grant) => {
       const segments = parseCanonicalConfigPath(grant.namespace).segments;
       return (
+        grant.operations.includes(operation) &&
+        (selected.method === "GET" ||
+          grant.layers.includes(selected.options.layer)) &&
         sameIdentity(grant.identity, selected.identity) &&
         segments.every(
           (segment, index) => selected.parsed.segments[index] === segment,

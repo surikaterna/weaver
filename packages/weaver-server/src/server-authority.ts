@@ -18,7 +18,10 @@ import { resolveAuthorityOptions } from "./server-authority-options";
 import { createRequestHandler } from "./server-request-handler";
 import { createAuthorityRestAdapter } from "./transport/authority-rest-adapter";
 import { authorityDiagnostic } from "./transport/authority-rest-principal";
-import { sanitizedAuthorityError } from "./transport/authority-rest-response";
+import {
+  authorityFailure,
+  sanitizedAuthorityError,
+} from "./transport/authority-rest-response";
 
 export async function startAuthorityServer(
   input: unknown,
@@ -83,14 +86,18 @@ async function listen(
   );
   const server = await startHttpServer({
     port: options.port,
-    handleRequest: withoutAutomaticEtags(
-      createRequestHandler(
-        health,
-        adapter,
-        undefined,
-        options.corsOrigins,
-        authorityAuthentication(options.jwtSecret),
+    errorResponse: (invalidBody) =>
+      authorityFailure(
+        invalidBody
+          ? createWeaverError("VALIDATION_ERROR", "Invalid JSON")
+          : undefined,
       ),
+    handleRequest: createRequestHandler(
+      health,
+      adapter,
+      undefined,
+      options.corsOrigins,
+      authorityAuthentication(options.jwtSecret),
     ),
   });
   lifecycle.attachServer(server);
@@ -120,18 +127,6 @@ function authorityAuthentication(secret: string) {
       }
     },
   };
-}
-
-function withoutAutomaticEtags(
-  handler: ReturnType<typeof createRequestHandler>,
-) {
-  const wrapped: typeof handler = async (request, response) => {
-    // This Express app belongs only to this authority server. Error responses
-    // must not acquire Express's body-derived ETag in place of a core revision.
-    request.app.disable("etag");
-    await handler(request, response);
-  };
-  return wrapped;
 }
 
 function authorityHealth(

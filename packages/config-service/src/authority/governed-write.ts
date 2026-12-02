@@ -46,7 +46,8 @@ function enqueueWrite(
   if (state.disposed) return Promise.resolve(rejected("DISPOSED"));
   if (!auth || !args[0] || !state.factory.writers.size || state.writeFence)
     return Promise.resolve(rejected("WRITE_UNAVAILABLE"));
-  if (state.writeHookActive) return Promise.resolve(rejected("FORBIDDEN"));
+  if (state.writeHookActive || state.hookScope?.active())
+    return Promise.resolve(rejected("FORBIDDEN"));
   let ticket: WriteTicket | undefined;
   try {
     ticket = captureWrite(state, registry, auth, ...args);

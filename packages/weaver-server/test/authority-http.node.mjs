@@ -356,3 +356,35 @@ test("DELETE body boundary conservatively rejects unsupported empty chunked enti
     }
   } finally { await server.close(); await fixture.cleanup(); }
 });
+
+test("malformed first JSON body uses authority errors without an automatic ETag", async () => {
+  const fixture = await filesystemHost(); let server;
+  try {
+    server = await startWeaverServer(fixture.options);
+    const before = effects(fixture);
+    const res = await fetch(`http://127.0.0.1:${server.port}/v1/config/example/name?layer=late`, {
+      method: "PUT", headers: { authorization: `Bearer ${jwt()}`, "content-type": "application/json" }, body: "{",
+    });
+    rejected({ status: res.status, headers: res.headers, body: await res.json() }, 400, "VALIDATION_ERROR");
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.deepEqual(effects(fixture), before);
+  } finally { await server?.close(); await fixture.cleanup(); }
+});
+
+test("a narrower write grant does not shadow a broader read grant", async () => {
+  const fixture = await filesystemHost(); let server;
+  const map = fixture.authority.mapPrincipal;
+  fixture.authority.mapPrincipal = (...args) => {
+    const principal = map(...args), grant = principal.grants[0];
+    return { ...principal, grants: [{ ...grant, operations: ["read", "inspect"] },
+      { ...grant, namespace: "/example/name", operations: ["write"], layers: ["late"] }] };
+  };
+  try {
+    server = await startWeaverServer(fixture.options);
+    assert.equal(success(await http(server, "/v1/config/example/name")).value, "base");
+    success(await http(server, "/v1/config/example/name?inspect"));
+    const before = effects(fixture);
+    rejected(await http(server, "/v1/config/example/count?layer=late", { method: "PUT", body: { value: 5 } }), 403, "FORBIDDEN");
+    assert.deepEqual(effects(fixture), before);
+  } finally { await server?.close(); await fixture.cleanup(); }
+});

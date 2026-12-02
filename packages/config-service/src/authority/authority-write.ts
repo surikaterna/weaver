@@ -12,7 +12,7 @@ import {
 import type { LoadedContribution } from "../hydration";
 import { currentIdentity } from "../identity-state";
 import { assertLive, type RootState } from "../root-state";
-import { invokeWriteHook } from "./authority-audit";
+import { invokeAwaitedHook } from "./authority-audit";
 import {
   covers,
   identityMatches,
@@ -191,7 +191,7 @@ export async function authorizeWrite(
   const host = state.factory.host.hostAuthority;
   if (!host) fail("WRITE_UNAVAILABLE");
   try {
-    const decision = await invokeWriteHook(state, () =>
+    const decision = await invokeAwaitedHook(state, () =>
       host.authorizeWrite(ticket.principal, ticket.request),
     );
     if (authorizationDecisionSchema.safeParse(decision).data !== "allowed")

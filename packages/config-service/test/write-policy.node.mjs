@@ -205,3 +205,20 @@ test("session-bearing principals and explicitly configured session layers cannot
     } finally { await setup.root.dispose(); }
   }
 });
+
+test("awaited audit cannot enqueue a write or wait for its own disposal", { timeout: 3000 }, async () => {
+  let setup, nested, disposal;
+  const edit = value => setup.root.set("/alpha/flag", value, { layer: "base" });
+  setup = await writable({ host: { async audit(record) {
+    if (record.phase !== "before-dispatch") return;
+    await Promise.resolve();
+    nested = await edit("nested");
+    disposal = await setup.root.dispose();
+  } } });
+  try {
+    assert.equal((await edit("outer")).success, true);
+    assert.equal(nested.error.code, "FORBIDDEN");
+    assert.equal(disposal.error.code, "FORBIDDEN");
+    assert.equal(setup.provider.writes, 1);
+  } finally { await setup.root.dispose(); }
+});

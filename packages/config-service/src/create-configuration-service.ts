@@ -222,7 +222,7 @@ function preload(
   let identity: ConfigurationServiceIdentity;
   try {
     identity = captureIdentity(state, scopePath);
-    if (state.writeHookActive)
+    if (state.writeHookActive || state.hookScope?.active())
       throw createWeaverError("FORBIDDEN", "Authority callback reentry denied");
     guard();
   } catch (error) {
@@ -297,6 +297,14 @@ async function hydrateScope(
 }
 
 function dispose(state: RootState): Promise<Result<undefined, WeaverError>> {
+  if (state.writeHookActive || state.hookScope?.active())
+    return Promise.resolve({
+      ok: false,
+      error: {
+        code: "FORBIDDEN",
+        message: "Disposal during a host hook is unavailable",
+      },
+    });
   if (state.disposal) return state.disposal;
   state.disposed = true;
   state.events.clear();

@@ -36,7 +36,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "runtime"
   ],
   "publishConfig": {
     "access": "public"
@@ -57,5 +58,12 @@
   },
   "devDependencies": {
     "typescript": "^5.8.3"
+  },
+  "imports": {
+    "#hook-scope": {
+      "types": "./runtime/hook.d.ts",
+      "node": "./runtime/hook-node.cjs",
+      "default": "./runtime/hook-browser.mjs"
+    }
   }
 }

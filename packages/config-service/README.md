@@ -241,3 +241,10 @@ errors. Readiness callback failure fences queued work and cleans every acquired
 owned hook after settlement, preserving sanitized primary errors; borrowed hooks
 are never closed. Keep host/controller references private: this is not a sandbox
 against arbitrary same-realm code with access to the composition root.
+
+Async authorization and audit delivery are awaited. Queue-bound calls made by an
+awaited hook must not wait on their own completion. Node isolates this guard by
+async call context: unrelated requests still queue normally. Browsers without
+portable async context reject new queue-bound calls on that root while an async
+hook is outstanding. Prefer short hooks; slow logging can hand records off to
+an independently managed sink. Synchronous reader access stays synchronous.

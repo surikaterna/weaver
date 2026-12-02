@@ -3,6 +3,7 @@ import {
   type Result,
   type WeaverError,
 } from "@weaver-conf/config-types";
+import type { HookScope } from "#hook-scope";
 import { validateAuthLayers } from "./authority/authority-contract-capture";
 import type { createHostAuthority } from "./authority/host-authority";
 import type { validateFactory } from "./factory-validation";
@@ -24,6 +25,7 @@ export interface RootState {
   authority?: ReturnType<typeof createHostAuthority>;
   disposed: boolean;
   writeHookActive?: boolean;
+  hookScope?: HookScope;
   writeFence?: readonly string[];
   generation: number;
   disposal?: Promise<Result<undefined, WeaverError>>;
