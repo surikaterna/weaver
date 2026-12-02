@@ -1,3 +1,11 @@
+import {openLocalConfiguration, type LocalConfigurationOptions} from "@weaver-conf/config-service/local";
+import {createInMemoryStorageProvider} from "@weaver-conf/storage-providers/memory";
+async function localExample(registration:LocalConfigurationOptions["registration"]) {
+  const host = await openLocalConfiguration({registration,principalId:"reader",provider:createInMemoryStorageProvider({id:"tab",layer:"preview"})});
+  const reader:types.ConfigurationReader = host.reader;
+  reader.get(["palette"]); await host.close();
+}
+void localExample;
 import { createConfigurationService, configurationServiceHostOptionsSchema, type ConfigurationServiceHostOptions, type ConfigurationServiceOptions, type ConfigurationService } from "@weaver-conf/config-service";
 import * as types from "@weaver-conf/config-types";
 import type { z } from "zod";

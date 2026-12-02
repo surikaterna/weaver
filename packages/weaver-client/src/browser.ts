@@ -13,7 +13,10 @@ export { createIndexedDbPersistence } from "./indexeddb-persistence";
 export type { InstanceClientDeps } from "./instance-client";
 export { createInstanceClient } from "./instance-client";
 export type { LocalTransport, LocalTransportOptions } from "./local-transport";
-export { createLocalTransport } from "./local-transport";
+export {
+  createLocalTransport,
+  localTransportOptionsSchema,
+} from "./local-transport";
 export type { TransportMiddleware } from "./middleware";
 export { withMiddleware } from "./middleware";
 export type { InstanceClient, NamespaceClient } from "./namespace";

@@ -9,8 +9,10 @@ Accepted (amended by the JSON-Schema-first client design)
 The unified transport-backed client remains the consumer SDK for browser and backend
 applications. It is not mandatory infrastructure inside a configuration authority:
 `config-service` directly owns registered projections, identity revisions and provider
-lifecycle, without an internal SDK cache or snapshot transport. An optional local
-consumer adapter may sit outside that authority; it is not implemented by this decision.
+lifecycle, without an internal SDK cache or snapshot transport. The opt-in
+`weaver-client/bound` adapter sits outside the authority: reads and subscriptions
+use an issued reader, and edits use an explicitly supplied mutation capability.
+A static `createLocalTransport` snapshot has no writer.
 
 The approved target shares this application authority between embedded and central
 hosting; the existing server has **not yet been migrated**. Server adapters retain

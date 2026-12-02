@@ -575,3 +575,7 @@ async call context: unrelated requests still queue normally. Browsers without
 portable async context reject new queue-bound calls on that root while an async
 hook is outstanding. Prefer short hooks; slow logging can hand records off to
 an independently managed sink. Synchronous reader access stays synchronous.
+
+### Single-provider embedded hosts
+
+`openLocalConfiguration({ registration, provider, principalId })` from `@weaver-conf/config-service/local` hydrates a **read-only** handle for that one service and environment. The provider is borrowed: the host owns its lifetime. Add `write: { role: "editor", flush: "required" }` only at trusted host setup to grant that principal writes on the fixed layer. Use `flush: "none"` only for an immediate-write provider. The optional `audit` callback is not a durable journal. The result exposes the selected reader, the registered schema, an optional bound writer and `close`, not a capability mint. Use the full factory for multiple identities, custom authorization, session ownership, watches or registry persistence. See the [single-layer browser](../../examples/react-webclient/src/authority.mjs) and [multi-layer file host](../../examples/embedded-client/host.mjs).
