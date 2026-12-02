@@ -16,6 +16,14 @@ export function serviceDataBoundary<T extends z.ZodType>(schema: T) {
 }
 
 function isPlainServiceData(input: unknown): boolean {
+  try {
+    return inspectData(input);
+  } catch {
+    return false;
+  }
+}
+
+function inspectData(input: unknown): boolean {
   const pending: { value: unknown; leave?: boolean }[] = [{ value: input }];
   const active = new Set<object>();
   while (pending.length > 0) {
