@@ -35,3 +35,6 @@ jobs:
       - run: pnpm exec turbo lint --filter='!@weaver-conf/demo'
 
       - run: pnpm exec turbo test --filter='!@weaver-conf/demo'
+
+      - name: Run embedded client example against packed packages
+        run: pnpm example:embedded-client

@@ -26,18 +26,20 @@ const originSchema = z.strictObject({
   layer: z.string().min(1),
   providerId: z.string().min(1),
   rank: z.number().finite(),
+  sourcePath: z.array(z.string().min(1)).min(1).readonly().optional(),
 });
-const layerSchema = originSchema
-  .extend({
-    entries: dataRecordSchema,
-    trustedEmergency: z.boolean().optional(),
-    merge: z.unknown().optional(),
-  })
-  .readonly();
 const ceilingSchema = z
   .strictObject({
     path: requestPathSchema,
     maxRank: z.number().finite(),
+  })
+  .readonly();
+const layerSchema = originSchema
+  .extend({
+    entries: dataRecordSchema,
+    trustedEmergency: z.boolean().optional(),
+    sourceCeilings: z.array(ceilingSchema).readonly().optional(),
+    merge: z.unknown().optional(),
   })
   .readonly();
 const contributionSchema = z
@@ -61,6 +63,7 @@ export const resolutionSnapshotInputSchema = guarded(
       layers: z.array(layerSchema).readonly(),
       configuredRanks: z.array(z.number().finite()).min(1).readonly(),
       ceilings: z.array(ceilingSchema).readonly(),
+      schemaDefaults: dataRecordSchema.optional(),
     })
     .readonly(),
 );
@@ -88,6 +91,12 @@ export const resolvedPathInspectionSchema = guarded(
       effectiveValue: z.unknown(),
       effectiveLayer: z.string().optional(),
       effectiveProviderId: z.string().optional(),
+      schemaDefault: z.literal(true).optional(),
+      effectiveSourcePath: z
+        .array(z.string().min(1))
+        .min(1)
+        .readonly()
+        .optional(),
       contributions: z.array(contributionSchema).readonly(),
     })
     .readonly(),

@@ -12,6 +12,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./memory": {
+      "import": {
+        "types": "./dist/in-memory-provider.d.ts",
+        "default": "./dist/in-memory-provider.js"
+      },
+      "require": {
+        "types": "./dist/in-memory-provider.d.cts",
+        "default": "./dist/in-memory-provider.cjs"
+      }
     }
   },
   "files": [

@@ -124,24 +124,40 @@ describe("WeaverClient", () => {
     expect(ns).toEqual({ host: "localhost", port: 5432 });
   });
 
-  it("set() delegates to transport with namespace prefix", async () => {
-    const transport = createLocalTransport({ snapshot: makeSnapshot() });
-    const client = await createWeaverClient({ transport, namespace: "myapp" });
-    const result = await client.set("key", "value");
-    expect(result.success).toBe(true);
-  });
-
-  it("remove() delegates to transport with namespace prefix", async () => {
+  it("snapshot-only client rejects all facade writes, including namespace helpers", async () => {
     const transport = createLocalTransport({
-      snapshot: makeSnapshot({ app: { old: true } }),
+      snapshot: makeSnapshot({ app: { name: "before" } }),
     });
-    const client = await createWeaverClient({ transport });
-    const result = await client.remove("app.old");
-    expect(result.success).toBe(true);
+    const client = await createWeaverClient({ transport, namespace: "app" });
+    for (const result of [
+      await client.set("name", "after"),
+      await client.remove("name"),
+      await client.setMany({ name: "after" }),
+      await client.setNamespace("db", { port: 1 }),
+      await client.namespace("db").set("port", 1),
+    ])
+      expect(result.error?.code).toBe("WRITE_UNAVAILABLE");
+    let getters = 0;
+    const hazardous = {
+      get name() {
+        getters++;
+        return "after";
+      },
+    };
+    expect((await client.setMany(hazardous)).error?.code).toBe(
+      "WRITE_UNAVAILABLE",
+    );
+    expect((await client.namespace("db").setMany(hazardous)).success).toBe(
+      false,
+    );
+    expect(getters).toBe(0);
+    expect(client.get("name")).toBe("before");
+    await client.close();
   });
 
   it("registered path methods ignore the legacy namespace prefix", async () => {
     const transport = createLocalTransport({ snapshot: makeSnapshot() });
+    Object.defineProperty(transport, "writeAuthority", { value: "server" });
     const calls: string[] = [];
     transport.setRegisteredObject = async (anchorPath) => {
       calls.push(anchorPath);
@@ -245,40 +261,5 @@ describe("WeaverClient", () => {
     expect(client.staleSince).toBe(null);
     await client.close();
     expect(client.staleSince !== null).toBeTruthy();
-  });
-
-  it("setMany() delegates to transport with namespace prefix", async () => {
-    const transport = createLocalTransport({ snapshot: makeSnapshot() });
-    const client = await createWeaverClient({ transport, namespace: "myapp" });
-    const result = await client.setMany({
-      "db.host": "localhost",
-      "db.port": 5432,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("setNamespace() flattens nested object and delegates to transport", async () => {
-    const snapshot = makeSnapshot();
-    const transport = createLocalTransport({ snapshot });
-    const client = await createWeaverClient({ transport });
-    const result = await client.setNamespace("db", {
-      host: "localhost",
-      port: 5432,
-    });
-    expect(result.success).toBe(true);
-    const dbHost = await transport.get("db.host");
-    expect(dbHost).toBe("localhost");
-    const dbPort = await transport.get("db.port");
-    expect(dbPort).toBe(5432);
-  });
-
-  it("setNamespace() with client namespace applies both prefixes", async () => {
-    const snapshot = makeSnapshot();
-    const transport = createLocalTransport({ snapshot });
-    const client = await createWeaverClient({ transport, namespace: "myapp" });
-    const result = await client.setNamespace("db", { host: "localhost" });
-    expect(result.success).toBe(true);
-    const value = await transport.get("myapp.db.host");
-    expect(value).toBe("localhost");
   });
 });

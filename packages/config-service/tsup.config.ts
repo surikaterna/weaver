@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/admission.ts"],
+  entry: ["src/index.ts", "src/local.ts", "src/admission.ts"],
   format: ["esm", "cjs"],
   dts: true,
   clean: true,

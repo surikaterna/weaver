@@ -1,5 +1,6 @@
 import { deepGet } from "@weaver-conf/config-engine";
 import type { ScopeInstance } from "@weaver-conf/config-types";
+import { dispatchPrefixedBatch } from "./batch-entries";
 import { applyNamespace } from "./client-helpers";
 import { registeredMethods } from "./client-registered-methods";
 import type { ClientRuntime } from "./client-runtime";
@@ -141,11 +142,12 @@ function writeMethods(
       );
     },
     async setMany(entries, options) {
-      const prefixed: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(entries)) {
-        prefixed[applyNamespace(runtime.namespace, key)] = value;
-      }
-      return validatedSetMany(runtime, prefixed, options);
+      if (!runtime.transport.writeAuthority) return unidentifiedTransport();
+      return dispatchPrefixedBatch(
+        entries,
+        (key) => applyNamespace(runtime.namespace, key),
+        (prefixed) => validatedSetMany(runtime, prefixed, options),
+      );
     },
     async setNamespace(prefix, values, options) {
       const path = applyNamespace(runtime.namespace, prefix);

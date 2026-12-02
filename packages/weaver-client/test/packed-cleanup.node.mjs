@@ -30,7 +30,7 @@ for (const failure of ["pack", "install", "resolution"]) {
         return run(command, args, cwd);
       };
       await assert.rejects(installConsumer({ parent, execute }), error => {
-        if (failure === "resolution") assert.equal(error.code, "MODULE_NOT_FOUND");
+        if (failure === "resolution") assert.equal(error.code, "MODULE_NOT_FOUND", error.stack);
         else assert.equal(error, original);
         return true;
       });
