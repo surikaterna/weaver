@@ -66,7 +66,7 @@ export const hydratedConfigurationInspectionSchema = serviceDataBoundary(
       effectiveLayer: nonempty.optional(),
       namespace: configurationNamespaceSchema.optional(),
       viewId: configurationViewIdSchema.optional(),
-      effectiveSource: z.enum(["base", "view"]).optional(),
+      effectiveSource: z.enum(["base", "view", "schema"]).optional(),
       contributions: z.array(configurationLayerContributionSchema).readonly(),
     })
     .superRefine((inspection, context) => {

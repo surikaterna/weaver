@@ -10,7 +10,10 @@ async function fixture() {
     instances: { "literal.dot": { flag: null, panel: { a: 3 }, list: [9], "雪": "view", hidden: "VIEW-SECRET" }, other: { flag: "other-view" } },
   } });
   const high = new MemoryProvider("high", "high", { alpha: { flag: "high", panel: { a: 99 }, "literal.dot": "literal" } });
-  const input = options([low, high], { schemas: [registration("east", "alpha", viewSchema())] });
+  const schema = viewSchema();
+  schema.properties.palette = { type: "string", default: "paper" };
+  schema.properties.instances.additionalProperties.properties.palette = { type: "string" };
+  const input = options([low, high], { schemas: [registration("east", "alpha", schema)] });
   const setup = await hosted(input);
   const claims = principal(input);
   claims.grants.push({ ...claims.grants[0], views: ["literal.dot", "other", "absent"] });
@@ -31,6 +34,9 @@ test("engine-issued views inherit objects, replace arrays/null and preserve exac
     assert.deepEqual(view.get(["list"]), [9]);
     assert.equal(view.get(["flag"], { defaultValue: "wrong" }), null);
     assert.equal(view.get(["literal.dot"]), "literal");
+    assert.equal(view.get(["palette"]), "paper");
+    assert.equal(view.get(["palette"], {layer:"base"}), undefined);
+    assert.equal(view.inspect(["palette"]).effectiveSource, "schema");
     assert.equal(view.get(["雪"]), "view");
     assert.deepEqual(view.snapshot(["panel"]).value, { state: "value", value: { a: 3, b: 2 } });
     assert.equal(view.get(["panel", "a"], { layer: "base" }), 3);

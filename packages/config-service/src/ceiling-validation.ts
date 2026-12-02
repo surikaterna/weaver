@@ -3,6 +3,7 @@ import {
   validateRegisteredCeilingNames,
 } from "@weaver-conf/config-registry";
 import { createWeaverError } from "@weaver-conf/config-types";
+import { namedDefaults } from "./schema-defaults";
 
 /** Includes inactive environments and fragment anchors before any storage effect. */
 export function validateRegistryCeilings(
@@ -17,5 +18,6 @@ export function validateRegistryCeilings(
         "Missing registered ceiling owner",
       );
     validateRegisteredCeilingNames(anchor.schema, names);
+    namedDefaults(anchor.schema);
   }
 }

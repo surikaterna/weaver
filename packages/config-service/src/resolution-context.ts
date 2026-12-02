@@ -16,6 +16,7 @@ import type { LoadedContribution } from "./hydration";
 import { identityKey } from "./layer-stack";
 import type { CapturedBinding } from "./provider-binding";
 import type { RootState } from "./root-state";
+import { registeredDefaults } from "./schema-defaults";
 
 export interface ResolutionContext {
   readonly registry: RegistryProjectionReader;
@@ -24,6 +25,7 @@ export interface ResolutionContext {
   readonly layerNames: readonly string[];
   readonly configuredRanks: readonly number[];
   readonly sessions: ReadonlyMap<CapturedBinding, SessionReference>;
+  readonly schemaDefaults: Record<string, unknown>;
 }
 
 export function captureResolutionContext(
@@ -47,6 +49,7 @@ export function captureResolutionContext(
     identity,
     registryRevision,
     sessions,
+    schemaDefaults: registeredDefaults(registry, identity.environment),
     layerNames: Object.freeze(
       state.factory.options.layers.map((slot) => slot.layer),
     ),
@@ -86,9 +89,11 @@ export function resolveRegisteredLayers(
     registryRevision: context.registryRevision,
     layerNames: context.layerNames,
     candidates: layers,
+    schemaDefaults: context.schemaDefaults,
   });
   return resolveConfigurationSnapshot({
     layers,
+    schemaDefaults: context.schemaDefaults,
     configuredRanks: context.configuredRanks,
     ceilings: evidence.ceilings,
   });

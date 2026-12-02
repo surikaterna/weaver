@@ -1,4 +1,5 @@
 import {
+  deepMerge,
   inspectResolvedPath,
   parseCanonicalConfigPath,
   type ResolutionLayer,
@@ -130,7 +131,15 @@ export function deriveView(
   const schemas = declaredObject(base, logical, registry);
   declaredObject(base, physical, registry, false);
   const layers = viewLayers(base, logical, physical);
-  const raw = resolveRegisteredLayers(layers, base.resolution);
+  const resolution = {
+    ...base.resolution,
+    schemaDefaults: viewDefaults(
+      base.resolution.schemaDefaults,
+      logical,
+      physical,
+    ),
+  };
+  const raw = resolveRegisteredLayers(layers, resolution);
   requireObject(inspectResolvedPath(raw, logical).effectiveValue);
   if (validate)
     validateView(
@@ -144,7 +153,34 @@ export function deriveView(
     { identity: base.identity, revision: base.revision },
     { snapshot: base.raw, namespace, viewId: selection.viewId },
   );
-  return Object.freeze({ ...base, sourceRaw: base.raw, raw, projection });
+  return Object.freeze({
+    ...base,
+    resolution,
+    sourceRaw: base.raw,
+    raw,
+    projection,
+  });
+}
+
+function viewDefaults(
+  entries: Record<string, unknown>,
+  logical: readonly string[],
+  physical: readonly string[],
+) {
+  function at(path: readonly string[]) {
+    let value: unknown = entries;
+    for (const key of path) {
+      if (!value || typeof value !== "object") return undefined;
+      value = Object.getOwnPropertyDescriptor(value, key)?.value;
+    }
+    return value;
+  }
+  const base = withoutStorage(at(logical)),
+    view = at(physical);
+  return deepMerge(
+    base === undefined ? {} : nest(logical, base),
+    view === undefined ? {} : nest(logical, view),
+  );
 }
 
 function declaredObject(
@@ -246,6 +282,7 @@ function physicalCeilings(
     registryRevision: base.registryRevision,
     layerNames: context.layerNames,
     candidates: base.raw.layers,
+    schemaDefaults: context.schemaDefaults,
   });
   return evidence.ceilings.flatMap((ceiling) => {
     if (prefix(physical, ceiling.path))

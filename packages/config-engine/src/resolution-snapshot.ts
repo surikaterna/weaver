@@ -20,6 +20,12 @@ import {
 } from "./snapshot-contracts";
 
 const issuedSnapshots = new WeakMap<object, RecordOrigin>();
+// Never a provider origin: actual layer/provider identifiers must be nonempty.
+const schemaOrigin = Object.freeze({
+  layer: "",
+  providerId: "",
+  rank: -Infinity,
+});
 
 function originOf(layer: ResolutionLayer): ResolutionOrigin {
   return Object.freeze({
@@ -75,8 +81,15 @@ export function resolveConfigurationSnapshot(
   validatePlan(parsed.data);
   const policy = compileResolutionPolicy(parsed.data.ceilings);
   const emergency = compileResolutionPolicy([]);
-  let entries: Record<string, unknown> = {};
-  let origin: RecordOrigin | undefined;
+  const baseline = parsed.data.schemaDefaults;
+  let { entries, origin } =
+    baseline && Object.keys(baseline).length
+      ? mergeObservedRecords({}, baseline, undefined, {
+          origin: schemaOrigin,
+          rank: schemaOrigin.rank,
+          policy: emergency,
+        })
+      : { entries: {}, origin: undefined };
   for (const layer of parsed.data.layers) {
     if (Object.keys(layer.entries).length === 0) continue;
     const sourcePolicy = layer.sourceCeilings?.length
@@ -158,8 +171,10 @@ export function inspectResolvedPath(
     path: parsed.data,
     present: effective.present,
     effectiveValue: effective.value,
-    effectiveLayer: winner?.layer,
-    effectiveProviderId: winner?.providerId,
+    effectiveLayer: winner === schemaOrigin ? undefined : winner?.layer,
+    effectiveProviderId:
+      winner === schemaOrigin ? undefined : winner?.providerId,
+    ...(winner === schemaOrigin ? { schemaDefault: true as const } : {}),
     ...(winner?.sourcePath === undefined
       ? {}
       : { effectiveSourcePath: winner.sourcePath }),

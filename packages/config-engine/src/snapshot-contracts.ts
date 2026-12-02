@@ -63,6 +63,7 @@ export const resolutionSnapshotInputSchema = guarded(
       layers: z.array(layerSchema).readonly(),
       configuredRanks: z.array(z.number().finite()).min(1).readonly(),
       ceilings: z.array(ceilingSchema).readonly(),
+      schemaDefaults: dataRecordSchema.optional(),
     })
     .readonly(),
 );
@@ -90,6 +91,7 @@ export const resolvedPathInspectionSchema = guarded(
       effectiveValue: z.unknown(),
       effectiveLayer: z.string().optional(),
       effectiveProviderId: z.string().optional(),
+      schemaDefault: z.literal(true).optional(),
       effectiveSourcePath: z
         .array(z.string().min(1))
         .min(1)

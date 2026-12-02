@@ -50,7 +50,7 @@ test("common vs explicit environments cannot ambiguously relabel fixed data; nes
 
 test("schema graph ceilings do not recurse into literal defaults, but unselected environments still reject metadata", async () => {
   const provider = new MemoryProvider("p", "base", {});
-  const literal = registration("east", "alpha", { type: "object", properties: { literal: { type: "object", default: { "x-weaver": { maxOverrideLayer: "base" } }, properties: {} } } });
+  const literal = registration("east", "alpha", { type: "object", properties: { literal: { type: "object", default: { "x-weaver": { maxOverrideLayer: "not-a-layer" } }, additionalProperties: true } } });
   const host = readonlyHost(options([provider]));
   const root = await createConfigurationService(options([provider], { schemas: [literal] }), host); await root.dispose();
   const ceiling = registration("west", "beta", { type: "object", properties: { absent: { type: "string", "x-weaver": { maxOverrideLayer: "unknown" } } } });

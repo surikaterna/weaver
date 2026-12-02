@@ -149,7 +149,15 @@ checks a single complete read grant before provider I/O and after waiting;
 Unprepared cold identities fail `SCOPE_NOT_LOADED`. Its `selection` and revision
 are read-only. No controller, token, registry, provider or writer is exposed.
 Reads accept only literal relative segment arrays; `[]` addresses the selected
-namespace. `get(segments, { layer?, defaultValue? })` replaces separate layer and
+namespace. A plain `get(segments)` resolves registered schema defaults before
+provider layers. Removing the last override reveals the default again. Defaults
+are configuration data, not provider writes: `inspect` reports `effectiveSource:
+"schema"` with no `effectiveLayer`, and layer-specific reads see only stored
+values. Named properties define concrete default paths; wildcard keys, array
+items and alternative branches do not create new paths. An explicit `null`
+from a provider is a value, not a request for a fallback.
+
+`get(segments, { layer?, defaultValue? })` replaces separate layer and
 default methods. `snapshot(segments)` captures the requested subtree and its revision
 together. An explicit `/` read grant is required for a full-root reader. Root reads,
 old positional `forIdentity` and `bindRoot` have been removed without aliases.

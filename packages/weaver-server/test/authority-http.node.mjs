@@ -50,6 +50,7 @@ async function projectedTupleFixture() {
   const prepared = adapter.prepare({ serviceId: "example", environment: "dev", owner: { name: "host", contact: "host@example.org" }, fragmentSlots: [],
     schema: { type: "object", properties: { name: { type: "string" }, count: { type: "number" }, blocked: { type: "string" },
       list: tuple, nested: { type: "object", properties: { list: tuple } }, missing: { type: "string" }, literalNull: { type: "null" },
+      palette: { type:"string", default:"paper" }, sensitiveDefault: { type:"string", default:"PRIVATE-SCHEMA-VALUE", "x-weaver":{ sensitive:true } },
     } } });
   assert.equal(prepared.result.success, true); prepared.publish();
   fixture.registry.serialized = serializeRegistry(adapter.snapshot());
@@ -86,6 +87,14 @@ test("real JWT HTTP redacts whole restricted arrays without holes, null placehol
     assert.doesNotMatch(JSON.stringify({ list: listResponse.body, nested: nestedResponse.body, inspection: inspectionResponse.body, result }), /PRIVATE|CREDENTIAL|cause/);
     assert.equal(Object.hasOwn(success(await http(server, "/v1/config/example/missing")), "value"), false);
     assert.equal(success(await http(server, "/v1/config/example/literalNull")).value, null);
+    assert.equal(query.get(["palette"]), "paper");
+    assert.equal(success(await http(server, "/v1/config/example/palette")).value, "paper");
+    const fallback = success(await http(server, "/v1/config/example/palette?inspect"));
+    assert.equal(fallback.effectiveSource, "schema");
+    assert.equal(fallback.effectiveLayer, undefined);
+    assert.ok(fallback.contributions.every(row => row.state !== "value"));
+    rejected(await http(server, "/v1/config/example/sensitiveDefault"), 403, "FORBIDDEN");
+    assert.doesNotMatch(JSON.stringify(success(await http(server, "/v1/config/example/sensitiveDefault?inspect"))), /PRIVATE-SCHEMA-VALUE/);
     assert.equal(Object.hasOwn(value, 1), false); assert.deepEqual(effects(fixture), before);
   } finally { await root?.dispose(); await server?.close(); await fixture.cleanup(); }
 });

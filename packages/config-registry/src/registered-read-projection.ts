@@ -209,6 +209,9 @@ function inspectPath(
       ? { namespace: revision.source.namespace, viewId: revision.source.viewId }
       : {}),
     effective,
+    ...(effective.state === "value" && trace.schemaDefault
+      ? { effectiveSource: "schema" as const }
+      : {}),
     ...(effective.state === "value" && trace.effectiveLayer !== undefined
       ? { effectiveLayer: trace.effectiveLayer }
       : {}),

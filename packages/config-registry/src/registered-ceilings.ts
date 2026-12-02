@@ -6,6 +6,7 @@ import {
   resolutionLayerSchema,
 } from "@weaver-conf/config-engine";
 import {
+  configurationValueSchema,
   createWeaverError,
   isReservedPathSegment,
   type ObjectConfigurationPropertySchema,
@@ -23,6 +24,17 @@ export const registeredCeilingInputSchema = z
     registryRevision: z.number().int().nonnegative(),
     layerNames: z.array(z.string().min(1)).min(1).readonly(),
     candidates: z.array(resolutionLayerSchema).readonly(),
+    schemaDefaults: z
+      .preprocess(
+        (input, ctx) => {
+          const data = configurationValueSchema.safeParse(input);
+          if (data.success) return data.data;
+          ctx.addIssue({ code: "custom", message: "Invalid schema defaults" });
+          return z.NEVER;
+        },
+        z.record(z.string(), z.unknown()),
+      )
+      .optional(),
   })
   .readonly();
 export type RegisteredCeilingInput = z.infer<
@@ -80,6 +92,10 @@ export function registeredCeilingEvidence(
           deepGet(layer.entries, root.storageKey),
         )
       : [undefined];
+    if (context.schemaDefaults) {
+      const baseline = deepGet(context.schemaDefaults, root.storageKey);
+      if (baseline !== undefined) candidates.push(baseline);
+    }
     for (const item of ceilingPaths(anchor.schema, candidates)) {
       const path = [...root.segments, ...item.path];
       if (path.some(isReservedPathSegment)) invalidCeiling();

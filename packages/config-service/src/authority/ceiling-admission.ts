@@ -28,37 +28,30 @@ export function admitCeilingMutation(
     checkedSessionMutation(state, ticket, plan.command).emergency;
   const { before, after } = mutationSnapshots(plan);
   const admit = (
-    old: ConfigurationSnapshot,
-    next: ConfigurationSnapshot,
+    previous: typeof before,
+    candidate: typeof after,
     path: string,
   ) => {
+    const old = previous.raw,
+      next = candidate.raw;
     const evidence = registeredCeilingEvidence(state.factory.registry, {
       environment: plan.command.identity.environment,
       registryRevision: state.factory.adapter.revision,
       layerNames: names,
       candidates: [...old.layers, ...next.layers],
+      schemaDefaults: previous.resolution.schemaDefaults,
     });
     check(evidence.ceilings, path, rank, emergency === true, old, next);
   };
-  admit(before.raw, after.raw, compileMutationPath(plan.command));
+  admit(before, after, compileMutationPath(plan.command));
   if (plan.command.viewId === undefined) return;
   const selection = {
     identity: plan.command.identity,
     namespace: plan.command.namespace,
     viewId: plan.command.viewId,
   };
-  const oldView = deriveView(
-    before,
-    selection,
-    state.factory.registry,
-    false,
-  ).raw;
-  const newView = deriveView(
-    after,
-    selection,
-    state.factory.registry,
-    false,
-  ).raw;
+  const oldView = deriveView(before, selection, state.factory.registry, false);
+  const newView = deriveView(after, selection, state.factory.registry, false);
   admit(oldView, newView, plan.command.path);
 }
 

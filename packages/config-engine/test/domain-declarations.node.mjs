@@ -41,6 +41,8 @@ test("native contracts retain historical fields and explicitly migrate captured-
           if (direction === "output") {
             if (name === "relativeConfigurationPathSchema") b = "readonly string[]";
             else a = `StripSources<${a}>`;
+            if (name === "resolutionSnapshotInputSchema") a = `Omit<${a}, 'schemaDefaults'>`;
+            if (name === "resolvedPathInspectionSchema") a = `Omit<${a}, 'schemaDefault'>`;
             if (name === "hydratedConfigurationInspectionSchema") {
               lines.push(`type ${name}_path = Assert<Equal<z.output<typeof A${index}.${name}>['path'], ConfigurationNamespace>>;`);
               a = `Omit<${a}, 'path'>`; b = `Omit<${b}, 'path'>`;
@@ -84,6 +86,8 @@ test("native contracts retain historical fields and explicitly migrate captured-
       "type InputSourceCeilings = Assert<Equal<A3.ResolutionSnapshotInput['layers'][number]['sourceCeilings'], readonly A3.ResolutionCeiling[] | undefined>>;",
       "type SnapshotSourceCeilings = Assert<Equal<A3.ConfigurationSnapshot['layers'][number]['sourceCeilings'], readonly A3.ResolutionCeiling[] | undefined>>;",
       "type EffectiveSourcePath = Assert<Equal<z.output<typeof A3.resolvedPathInspectionSchema>['effectiveSourcePath'], readonly string[] | undefined>>;",
+      "type SchemaDefaults = Assert<Equal<A3.ResolutionSnapshotInput['schemaDefaults'], Readonly<Record<string, unknown>> | undefined>>;",
+      "type SchemaOrigin = Assert<Equal<A3.ResolvedPathInspection['schemaDefault'], true | undefined>>;",
     );
     const fixture = join(directory, "proof.mts"); await writeFile(fixture, lines.join("\n"));
     const options = { strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: [],
