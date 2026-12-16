@@ -135,6 +135,11 @@ export function createDemoTransport(): LocalTransport &
   const pages = createSeededSchemaPages(seededSchemaIdentities());
   return {
     ...local,
+    // The static transport owns a detached snapshot. This fixture owns the
+    // evolving demonstration data; fresh direct reads must use its current state.
+    get: (key, options) => createLocalTransport({ snapshot }).get(key, options),
+    getNamespace: (key, options) =>
+      createLocalTransport({ snapshot }).getNamespace(key, options),
     writeAuthority: "local",
     ...writeMethods(layers, snapshot, local),
     async fetchSchemas() {

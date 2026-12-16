@@ -1,3 +1,4 @@
+import { deepRemove, deepSet } from "@weaver-conf/config-engine";
 import type { SyncMutationMetadata } from "@weaver-conf/config-types";
 import { createLocalTransport } from "./local-transport";
 import { createWeaverSyncTransport } from "./sync-transport-adapter";
@@ -17,7 +18,18 @@ function setup(entries?: Record<string, unknown>) {
   const snapshot = makeSnapshot(
     entries ?? { app: { name: "test", port: 3000 } },
   );
-  const transport = createLocalTransport({ snapshot });
+  const transport = {
+    ...createLocalTransport({ snapshot }),
+    resolveAll: async () => snapshot,
+    async set(key: string, value: unknown) {
+      deepSet(snapshot.entries, key, value);
+      return { success: true, revision: "server-2" };
+    },
+    async remove(key: string) {
+      deepRemove(snapshot.entries, key);
+      return { success: true, revision: "server-2" };
+    },
+  };
   const syncTransport = createWeaverSyncTransport(transport);
   return { transport, syncTransport, snapshot };
 }

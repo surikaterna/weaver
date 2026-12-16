@@ -1,5 +1,6 @@
 import { buildPath, deepGet, parsePath } from "@weaver-conf/config-engine";
 import type { ScopeInstance } from "@weaver-conf/config-types";
+import { dispatchPrefixedBatch } from "./batch-entries";
 import { createInstanceClient } from "./instance-client";
 import type { NamespaceClient } from "./namespace";
 import type { WriteOptions, WriteResult } from "./transport";
@@ -86,11 +87,11 @@ function namespaceWrites<TConfig extends object>(
       return context.deps.set(resolveKey(context.path, key), value, options);
     },
     async setMany(values, options) {
-      const prefixed: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(values)) {
-        prefixed[resolveKey(context.path, key)] = value;
-      }
-      return context.deps.setMany(prefixed, options);
+      return dispatchPrefixedBatch(
+        values,
+        (key) => resolveKey(context.path, key),
+        (prefixed) => context.deps.setMany(prefixed, options),
+      );
     },
     async remove(key, options) {
       return context.deps.remove(resolveKey(context.path, key), options);

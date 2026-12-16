@@ -5,6 +5,11 @@ import { fixture, requireTool } from "./packed-consumer-helper.mjs";
 
 const ts = requireTool("typescript");
 const declarationFixture = `
+import { createBoundClient } from "@weaver-conf/weaver-client/bound";
+import type {ConfigurationMutationAuthority,ConfigurationReader,ConfigurationMutationResult} from "@weaver-conf/config-types";
+declare const reader:ConfigurationReader, authority:ConfigurationMutationAuthority;
+const edit:Promise<ConfigurationMutationResult> = createBoundClient(reader,{authority,layer:"prefs"}).set(["enabled"],true);
+void edit;
 import { createWeaverClient, createLocalTransport, createIndexedDbPersistence,
 createHttpTransport, type WeaverClientPersistence } from "@weaver-conf/weaver-client/browser";
 import { createFileSystemPersistence, type FileSystemPersistenceOptions } from "@weaver-conf/weaver-client";

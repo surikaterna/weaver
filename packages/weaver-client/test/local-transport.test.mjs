@@ -52,20 +52,17 @@ describe("LocalTransport", () => {
     expect(info).toEqual({ key: "db.host", value: "localhost", source: "local" });
   });
 
-  test("set writes a value readable via get", async () => {
-    const t = createLocalTransport({ snapshot: makeSnapshot() });
-    const result = await t.set("new.key", 42);
-    expect(result.success).toBe(true);
-    expect(result.revision !== undefined).toBeTruthy();
-    expect(await t.get("new.key")).toBe(42);
-  });
-
-  test("remove deletes a value", async () => {
-    const t = createLocalTransport({ snapshot: makeSnapshot() });
+  test("snapshot reads are detached and writes never acknowledge a commit", async () => {
+    const source = makeSnapshot();
+    const t = createLocalTransport({ snapshot: source });
+    source.entries.db.host = "caller edit";
+    (await t.resolveAll()).entries.db.host = "borrower edit";
+    for (const result of [await t.set("db.host", "new"), await t.remove("db.host"), await t.setMany({"db.port": 1})]) {
+      expect(result.error.code).toBe("WRITE_UNAVAILABLE");
+      expect(result.revision).toBeUndefined();
+    }
     expect(await t.get("db.host")).toBe("localhost");
-    const result = await t.remove("db.host");
-    expect(result.success).toBe(true);
-    expect(await t.get("db.host")).toBe(undefined);
+    expect(await t.get("db.port")).toBe(5432);
   });
 
   test("listScopes returns scope definitions from snapshot", async () => {
@@ -84,11 +81,4 @@ describe("LocalTransport", () => {
     expect(envValues).toEqual(["prod"]);
   });
 
-  test("setMany writes multiple entries", async () => {
-    const t = createLocalTransport({ snapshot: makeSnapshot() });
-    const result = await t.setMany({ "cache.ttl": 600, "cache.max": 1000 });
-    expect(result.success).toBe(true);
-    expect(await t.get("cache.ttl")).toBe(600);
-    expect(await t.get("cache.max")).toBe(1000);
-  });
 });

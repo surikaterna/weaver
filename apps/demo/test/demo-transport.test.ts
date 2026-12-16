@@ -63,6 +63,8 @@ test("successful local writes publish exactly one valid delta and update reads",
     true,
   );
   assert.equal(client.get("app.ui.theme"), "dark");
+  assert.equal(await transport.get("app.ui.theme"), "dark");
+  assert.equal((await transport.getNamespace("app.ui")).theme, "dark");
   assert.equal(deepGet(bootSnapshot.entries, "app.ui.theme"), "system");
   assert.equal(
     deepGet((await transport.resolveAll()).entries, "app.ui.theme"),

@@ -27,6 +27,16 @@
         "types": "./dist/browser.d.cts",
         "default": "./dist/browser.cjs"
       }
+    },
+    "./bound": {
+      "import": {
+        "types": "./dist/bound.d.ts",
+        "default": "./dist/bound.js"
+      },
+      "require": {
+        "types": "./dist/bound.d.cts",
+        "default": "./dist/bound.cjs"
+      }
     }
   },
   "files": [
@@ -35,7 +45,7 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test test/*.node.mjs",
+    "test": "vitest run && node --no-global-search-paths --test test/*.node.mjs",
     "lint": "biome check ."
   },
   "dependencies": {

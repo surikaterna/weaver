@@ -150,7 +150,7 @@ async function registerSchemas(
   });
 }
 
-describe("client↔server integration (local transport round-trip)", () => {
+describe("client↔server integration (read-only snapshots and incoming deltas)", () => {
   let transport: LocalTransport;
   let client: WeaverClient;
 
@@ -173,10 +173,10 @@ describe("client↔server integration (local transport round-trip)", () => {
     await client.close();
   });
 
-  it("should set and get a value round-trip", async () => {
+  it("rejects a write without altering the initial value", async () => {
     const result = await client.set("app.name", "Weaver");
-    expect(result.success).toBe(true);
-    expect(client.get<string>("app.name")).toBe("Weaver");
+    expect(result.error?.code).toBe("WRITE_UNAVAILABLE");
+    expect(client.get<string>("app.name")).toBe("initial");
   });
 
   it("should get namespace values", () => {
@@ -187,7 +187,6 @@ describe("client↔server integration (local transport round-trip)", () => {
   });
 
   it("should reflect writes after delta notification", async () => {
-    await client.set("cache.redis.host", "redis.local");
     transport.pushDelta({
       key: "cache.redis.host",
       action: "set",
@@ -212,9 +211,11 @@ describe("client↔server integration (local transport round-trip)", () => {
     expect(received).toEqual([delta]);
   });
 
-  it("should remove a value", async () => {
-    expect((await client.remove("app.name")).success).toBe(true);
-    expect(client.get("app.name")).toBe(undefined);
+  it("rejects removal without altering the snapshot", async () => {
+    expect((await client.remove("app.name")).error?.code).toBe(
+      "WRITE_UNAVAILABLE",
+    );
+    expect(client.get("app.name")).toBe("initial");
   });
 
   it("should report connected mode after boot", () => {
@@ -237,12 +238,12 @@ describe("client↔server integration (local transport round-trip)", () => {
     });
   });
 
-  it("should set many values and confirm write success", async () => {
+  it("rejects bulk writes without inventing a revision", async () => {
     const result = await client.setMany({
       "feature.a": true,
       "feature.b": false,
     });
-    expect(result.success).toBe(true);
-    expect(result.revision).toBeTruthy();
+    expect(result.error?.code).toBe("WRITE_UNAVAILABLE");
+    expect(result.revision).toBeUndefined();
   });
 });

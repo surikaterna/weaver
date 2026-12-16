@@ -15,6 +15,14 @@
 
 ## Quick Start
 
+**Try it without a server:** the [embedded client example](examples/embedded-client/)
+loads a display preference from disk, changes it with an editor grant, rejects a
+viewer write, and shows the persisted value after restart. From the repository
+root, run `pnpm install --frozen-lockfile` and `pnpm example:embedded-client`.
+
+Prefer a browser? Run `pnpm example:react` and open the
+[React reader demo](examples/react-webclient/) at <http://127.0.0.1:4174>.
+
 Register the service's JSON Schema before schema-enabled consumers start:
 
 ```typescript

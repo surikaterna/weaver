@@ -1,11 +1,10 @@
 import { createInMemoryStorageProvider } from "@weaver-conf/storage-providers";
-import { ZodError } from "zod";
 import { createWeaverConfigService } from "../../src/core/config-service.ts";
 import { createPersistentSchemaRegistry } from "../../src/core/schema-registry.ts";
 import {
   parsePersistedRegistry,
   serializeRegistry,
-} from "../../src/core/schema-registry-persistence.ts";
+} from "@weaver-conf/config-registry/persistence";
 
 const dangerousSegments = ["__proto__", "constructor", "prototype"];
 const reservedEnvironments = ["__proto__", "constructor", "prototype"];
@@ -65,7 +64,7 @@ describe("persistent schema registry hardening", () => {
         parsePersistedRegistry({
           environments: { [environment]: environmentRegistry },
         }),
-      ).toThrow(ZodError);
+      ).toThrow("Invalid registry persistence data");
     }
   });
 
@@ -96,7 +95,7 @@ describe("persistent schema registry hardening", () => {
     );
     await expect(
       createPersistentSchemaRegistry({ configService: malformed.configService }),
-    ).rejects.toBeInstanceOf(ZodError);
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "Invalid registry persistence data" });
     malformed.expectNoWrites();
 
     const valid = await createPersistenceHarness({});
@@ -118,35 +117,13 @@ describe("persistent schema registry hardening", () => {
     });
   });
 
-  test("serializes reserved dictionary keys as own properties", () => {
-    const metadata = serviceMetadata("/svc", "constructor");
-    const serialized = serializeRegistry({
-      schemas: new Map([
-        [
-          "/svc:constructor",
-          {
-            kind: "service",
-            path: "/svc",
-            schema: { type: "object" },
-            environment: "constructor",
-            metadata,
-          },
-        ],
-      ]),
-      slots: new Map(),
-    });
-
-    expect(Object.hasOwn(serialized.environments, "constructor")).toBe(true);
-    expect(serialized.environments.constructor.schemas["/svc"]).toEqual({
-      kind: "service",
-      schema: {
-        encoding: "weaver.configuration-property-schema-graph",
-        version: 1,
-        root: 0,
-        nodes: [{ type: "object" }],
-      },
-      metadata,
-    });
+  test("refuses to serialize a reserved environment even with a matching tuple key", () => {
+    for (const environment of reservedEnvironments) {
+      const metadata = serviceMetadata("/svc", environment);
+      const state = { schemas: new Map([[JSON.stringify(["/svc",environment]),
+        { kind:"service", path:"/svc", schema:{type:"object"}, environment, metadata }]]), slots:new Map() };
+      expect(() => serializeRegistry(state)).toThrow("Invalid registry persistence data");
+    }
   });
 
   test("rejects non-object service and fragment roots during hydration", async () => {
@@ -226,7 +203,6 @@ describe("persistent schema registry hardening", () => {
         ]) {
           await expectPersistedRegistryRejection(
             environmentRegistry,
-            segment,
           );
         }
       }
@@ -255,7 +231,6 @@ describe("persistent schema registry hardening", () => {
         for (const environmentRegistry of cases) {
           await expectPersistedRegistryRejection(
             environmentRegistry,
-            segment,
           );
         }
       }
@@ -347,10 +322,10 @@ function slotMetadataCase(path, field, value) {
   return { schemas: {}, slots: { [path]: slot } };
 }
 
-async function expectPersistedRegistryRejection(environmentRegistry, segment) {
+async function expectPersistedRegistryRejection(environmentRegistry) {
   const configService = await configServiceWithRegistry(environmentRegistry);
   await expect(createPersistentSchemaRegistry({ configService })).rejects.toThrow(
-    `Path segment "${segment}" is not allowed`,
+      "Invalid registry persistence data",
   );
 }
 
@@ -359,14 +334,9 @@ async function expectReservedEnvironmentRejection(configService) {
     await createPersistentSchemaRegistry({ configService });
     throw new Error("Expected persisted environment rejection");
   } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-    expect(error.issues).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          message: "Environment uses a reserved identifier",
-        }),
-      ]),
-    );
+    expect(error.code).toBe("VALIDATION_ERROR");
+    expect(error.message).toBe("Invalid registry persistence data");
+    expect(error.issues).toBeUndefined();
   }
 }
 

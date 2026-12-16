@@ -20,12 +20,19 @@ import {
 } from "./snapshot-contracts";
 
 const issuedSnapshots = new WeakMap<object, RecordOrigin>();
+// Never a provider origin: actual layer/provider identifiers must be nonempty.
+const schemaOrigin = Object.freeze({
+  layer: "",
+  providerId: "",
+  rank: -Infinity,
+});
 
 function originOf(layer: ResolutionLayer): ResolutionOrigin {
   return Object.freeze({
     layer: layer.layer,
     providerId: layer.providerId,
     rank: layer.rank,
+    ...(layer.sourcePath === undefined ? {} : { sourcePath: layer.sourcePath }),
   });
 }
 
@@ -37,7 +44,11 @@ function validatePlan(input: ResolutionSnapshotInput): void {
         "UNSUPPORTED_OPERATION",
         "Opaque custom merge cannot provide provenance",
       );
-    const pair = JSON.stringify([layer.layer, layer.providerId]);
+    const pair = JSON.stringify([
+      layer.layer,
+      layer.providerId,
+      layer.sourcePath,
+    ]);
     if (pairs.has(pair))
       throw createWeaverError(
         "VALIDATION_ERROR",
@@ -46,6 +57,10 @@ function validatePlan(input: ResolutionSnapshotInput): void {
     pairs.add(pair);
     if (!input.configuredRanks.includes(layer.rank))
       throw createWeaverError("VALIDATION_ERROR", "Unknown layer rank");
+    for (const ceiling of layer.sourceCeilings ?? []) {
+      if (!input.configuredRanks.includes(ceiling.maxRank))
+        throw createWeaverError("VALIDATION_ERROR", "Unknown ceiling rank");
+    }
   }
   for (const ceiling of input.ceilings) {
     if (!input.configuredRanks.includes(ceiling.maxRank))
@@ -66,14 +81,27 @@ export function resolveConfigurationSnapshot(
   validatePlan(parsed.data);
   const policy = compileResolutionPolicy(parsed.data.ceilings);
   const emergency = compileResolutionPolicy([]);
-  let entries: Record<string, unknown> = {};
-  let origin: RecordOrigin | undefined;
+  const baseline = parsed.data.schemaDefaults;
+  let { entries, origin } =
+    baseline && Object.keys(baseline).length
+      ? mergeObservedRecords({}, baseline, undefined, {
+          origin: schemaOrigin,
+          rank: schemaOrigin.rank,
+          policy: emergency,
+        })
+      : { entries: {}, origin: undefined };
   for (const layer of parsed.data.layers) {
     if (Object.keys(layer.entries).length === 0) continue;
+    const sourcePolicy = layer.sourceCeilings?.length
+      ? compileResolutionPolicy([
+          ...parsed.data.ceilings,
+          ...layer.sourceCeilings,
+        ])
+      : policy;
     const merged = mergeObservedRecords(entries, layer.entries, origin, {
       origin: originOf(layer),
       rank: layer.rank,
-      policy: layer.trustedEmergency ? emergency : policy,
+      policy: layer.trustedEmergency ? emergency : sourcePolicy,
     });
     entries = merged.entries;
     origin = merged.origin;
@@ -143,8 +171,13 @@ export function inspectResolvedPath(
     path: parsed.data,
     present: effective.present,
     effectiveValue: effective.value,
-    effectiveLayer: winner?.layer,
-    effectiveProviderId: winner?.providerId,
+    effectiveLayer: winner === schemaOrigin ? undefined : winner?.layer,
+    effectiveProviderId:
+      winner === schemaOrigin ? undefined : winner?.providerId,
+    ...(winner === schemaOrigin ? { schemaDefault: true as const } : {}),
+    ...(winner?.sourcePath === undefined
+      ? {}
+      : { effectiveSourcePath: winner.sourcePath }),
     contributions: Object.freeze(contributions),
   });
 }
