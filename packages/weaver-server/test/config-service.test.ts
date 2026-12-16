@@ -514,36 +514,46 @@ describe("WeaverConfigService", () => {
     }
   });
 
-  it("classifies long protected mount chains iteratively without disclosure", async () => {
-    const size = 20_000;
-    const protectedChain = mountGraph(size, (index) =>
-      index === size - 1 ? "_weaver.registry.schemas" : `node${index + 1}`,
-    );
-    defineOwnData(protectedChain, "protectedCycle", {
-      _weaver: "mount",
-      source: "_weaver.loop",
-    });
-    defineOwnData(protectedChain, "_weaver", {
-      loop: { _weaver: "mount", source: "protectedCycle" },
-    });
-    const protectedService = await makeService(protectedChain);
-    const protectedSnapshot = await protectedService.resolveAll();
-    expect(Object.keys(protectedSnapshot.entries)).toEqual([]);
-    expect(await protectedService.get("node0")).toBeUndefined();
-    expect(await protectedService.get("protectedCycle")).toBeUndefined();
-  });
+  // These 20k-node correctness cases took up to 15s on shared Node 26 runners.
+  const mountGraphBudget = { timeout: 30_000 };
+  it(
+    "classifies long protected mount chains iteratively without disclosure",
+    mountGraphBudget,
+    async () => {
+      const size = 20_000;
+      const protectedChain = mountGraph(size, (index) =>
+        index === size - 1 ? "_weaver.registry.schemas" : `node${index + 1}`,
+      );
+      defineOwnData(protectedChain, "protectedCycle", {
+        _weaver: "mount",
+        source: "_weaver.loop",
+      });
+      defineOwnData(protectedChain, "_weaver", {
+        loop: { _weaver: "mount", source: "protectedCycle" },
+      });
+      const protectedService = await makeService(protectedChain);
+      const protectedSnapshot = await protectedService.resolveAll();
+      expect(Object.keys(protectedSnapshot.entries)).toEqual([]);
+      expect(await protectedService.get("node0")).toBeUndefined();
+      expect(await protectedService.get("protectedCycle")).toBeUndefined();
+    },
+  );
 
-  it("classifies long public mount cycles iteratively without disclosure", async () => {
-    const size = 20_000;
-    const cycle = mountGraph(size, (index) => `node${(index + 1) % size}`);
-    const cycleService = await makeService(cycle);
-    const cycleSnapshot = await cycleService.resolveAll();
-    expect(Object.keys(cycleSnapshot.entries)).toHaveLength(size);
-    expect(Reflect.get(cycleSnapshot.entries, "node0")).toBeUndefined();
-    expect(
-      Reflect.get(cycleSnapshot.entries, `node${size - 1}`),
-    ).toBeUndefined();
-  });
+  it(
+    "classifies long public mount cycles iteratively without disclosure",
+    mountGraphBudget,
+    async () => {
+      const size = 20_000;
+      const cycle = mountGraph(size, (index) => `node${(index + 1) % size}`);
+      const cycleService = await makeService(cycle);
+      const cycleSnapshot = await cycleService.resolveAll();
+      expect(Object.keys(cycleSnapshot.entries)).toHaveLength(size);
+      expect(Reflect.get(cycleSnapshot.entries, "node0")).toBeUndefined();
+      expect(
+        Reflect.get(cycleSnapshot.entries, `node${size - 1}`),
+      ).toBeUndefined();
+    },
+  );
 
   it("removes a value", async () => {
     const svc = await makeService({ rm: { key: "gone", retained: true } });

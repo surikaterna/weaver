@@ -14,6 +14,9 @@ jobs:
         node-version: [26]
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Engine compatibility tests read pinned ancestors with git archive/show.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
         with:
@@ -34,7 +37,7 @@ jobs:
 
       - run: pnpm exec turbo lint --filter='!@weaver-conf/demo'
 
-      - run: pnpm exec turbo test --filter='!@weaver-conf/demo'
+      - run: pnpm exec turbo test --filter='!@weaver-conf/demo' --concurrency=2
 
       - name: Run embedded client example against packed packages
         run: pnpm example:embedded-client
