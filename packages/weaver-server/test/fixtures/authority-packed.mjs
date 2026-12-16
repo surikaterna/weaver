@@ -39,7 +39,10 @@ async function prepare(directory) {
   dependencies["@scompr/types"] = "0.2.0";
   await writeFile(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
   await writeFile(join(directory, "pnpm-workspace.yaml"), `packages: []\nlinkWorkspacePackages: false\nautoInstallPeers: false\noverrides:\n${Object.entries(dependencies).filter(([name, value]) => value.startsWith("file:") || name.startsWith("@scompr/")).map(([name, value]) => `  ${JSON.stringify(name)}: ${JSON.stringify(value)}`).join("\n")}\n`);
-  run("pnpm", ["install", "--offline", "--ignore-scripts", "--config.confirmModulesPurge=false"], directory);
+  // The external consumer's ranges can resolve beyond the workspace's cached versions.
+  run("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], directory);
+  run("pnpm", ["fetch", "--ignore-scripts"], directory);
+  run("pnpm", ["install", "--offline", "--frozen-lockfile", "--ignore-scripts", "--config.confirmModulesPurge=false"], directory);
   for (const name of ["core", "types"]) {
     const installed = JSON.parse(await readFile(join(directory, "node_modules/@scompr", name, "package.json"), "utf8"));
     assert.equal(installed.version, "0.2.0");
