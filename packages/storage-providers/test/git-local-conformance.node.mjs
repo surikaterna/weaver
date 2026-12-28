@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { simpleGit } from "simple-git";
 import { createGitManager, createGitStorageProvider } from "../dist/index.js";
 
-test("actual GitManager persists base/scoped files, retries a rejected local-remote push and retains refresh/revert", async (t) => {
+async function checkout(t) {
   const directory = await mkdtemp(join(tmpdir(), "weaver-local-git-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const remote = join(directory, "remote.git"), seed = join(directory, "seed"), clone = join(directory, "clone");
@@ -24,6 +24,29 @@ test("actual GitManager persists base/scoped files, retries a rejected local-rem
   const gitManager = createGitManager({ repoUrl: remote, localPath: clone, git: simpleGit().env(env) });
   const cloned = await gitManager.ensureClone();
   assert.equal(cloned.success, true, cloned.error);
+  return { git, remote, clone, baseline, gitManager };
+}
+
+test("shared checkout flushes two tracked layers independently and treats wildcard scopes literally", async (t) => {
+  const { git, remote, clone, gitManager } = await checkout(t);
+  const layer = (filePath) => createGitStorageProvider({ id: filePath, layer: "base", filePath, gitManager });
+  const a = layer("data.json"), b = layer("second.json");
+  await b.write("n", 0); await b.flush();
+  await a.write("n", 1); await b.write("n", 2);
+  await writeFile(join(clone, "data.json.region%3Aeast.json"), "{}");
+  await a.writeLayer("region:*", "n", 3);
+  await a.flush();
+  assert.equal(a.dirty, false); assert.equal(b.dirty, true);
+  assert.equal(JSON.parse(git(remote, "show", "main:second.json")).n, 0);
+  assert.equal(JSON.parse(git(remote, "show", "main:data.json.region%3A*.json")).n, 3);
+  assert.equal(git(clone, "status", "--porcelain", "--", "data.json.region%3Aeast.json"), "?? data.json.region%3Aeast.json");
+  await b.flush();
+  assert.equal(JSON.parse(git(remote, "show", "main:second.json")).n, 2);
+  assert.equal(b.dirty, false);
+});
+
+test("actual GitManager persists base/scoped files, retries a rejected local-remote push and retains refresh/revert", async (t) => {
+  const { git, remote, clone, baseline, gitManager } = await checkout(t);
   await writeFile(join(clone, "unrelated.txt"), "not provider data");
   const provider = createGitStorageProvider({ id: "git", layer: "base", filePath: "data.json", gitManager });
   await provider.write("alpha.flag", "base");

@@ -46,6 +46,17 @@ export function validateStorageKey(key: string): void {
   parsePath(key);
 }
 
+export function captureFileValue(value: unknown): unknown {
+  return projectConfigurationData(
+    value,
+    {},
+    {
+      decide: () => "retain",
+      child: (context) => context,
+    },
+  );
+}
+
 /** @see {@link createFileSystemStorageProvider} — prefer the factory function for consistency */
 export class FileSystemStorageProvider implements ConfigurationStorageProvider {
   readonly id: string;
@@ -117,14 +128,7 @@ export class FileSystemStorageProvider implements ConfigurationStorageProvider {
     }
     validateStorageKey(key);
 
-    const captured = projectConfigurationData(
-      value,
-      {},
-      {
-        decide: () => "retain",
-        child: (context) => context,
-      },
-    );
+    const captured = captureFileValue(value);
     const encoded = JSON.stringify(captured);
     if (encoded === undefined || !deepEqual(captured, JSON.parse(encoded))) {
       throw createWeaverError("VALIDATION_ERROR", "Value is not JSON data");

@@ -113,11 +113,21 @@ export function createGitManager(options: GitManagerOptions): GitManager {
       try {
         return await serialize(async () => {
           await git.cwd(localPath);
-          for (const file of files) {
-            await git.add(file);
-          }
-          await git.commit(message);
-          await git.pull(["--rebase"]);
+          const paths = files.map((file) => `:(literal)${file}`);
+          await git.add(paths);
+          const staged = await git.raw([
+            "diff",
+            "--cached",
+            "--name-only",
+            "--",
+            ...paths,
+          ]);
+          if (staged)
+            await git.raw(["commit", "--only", "-m", message, "--", ...paths]);
+          // A sibling layer may have uncommitted edits. Never stash those or
+          // include them in this commit. A normal push still rejects divergence.
+          const dirty = await git.raw(["status", "--porcelain", "-uno"]);
+          if (!dirty) await git.pull(["--rebase"]);
           await git.push();
           return { success: true as const, data: undefined };
         });

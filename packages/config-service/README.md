@@ -93,8 +93,11 @@ Existing accidentally flattened localStorage records need a one-time application
 directed migration: distinguish intended paths from genuine literal dotted keys
 before converting them. There is no automatic legacy reinterpretation.
 
-Git flush stages changed base and scoped files and retains pending work after
-failure. Successful explicit retry finishes persistence, not configuration replay;
+Git flush stages literal base and scoped filenames and retains pending work after
+failure. Share one `GitManager` per checkout so edits wait for in-flight commits.
+When another tracked file is dirty, flush pushes without rebasing or stashing
+that file. If the remote has diverged, finish pending sibling commits and resolve
+any conflicts before retrying. Successful explicit retry finishes persistence, not configuration replay;
 it does not clear an authority's sticky unknown-outcome fence. Runtime imports of
 non-Mongo/non-Git adapters do not require optional peers. The Node adapter package's
 full TypeScript declarations reference `mongodb` and `simple-git` types; browser

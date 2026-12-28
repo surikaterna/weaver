@@ -85,9 +85,11 @@ test("Git flush stages exact physical files, retains failed batch and writes arr
   const gate = new Promise((resolve) => { release = resolve; });
   gitManager.commitAndPush = async function (_message, files) { this.calls.push({ files }); await gate; return { success: true }; };
   const flushing = provider.flush();
-  await provider.writeLayer("later", "ns.key", 3);
-  await provider.write("ns.key", 4);
-  release(); await flushing; assert.equal(provider.dirty, true);
+  const later = provider.writeLayer("later", "ns.key", 3);
+  const same = provider.write("ns.key", 4);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(JSON.parse(await readFile(join(gitManager.localPath, "data.json"), "utf8")).ns.key, 1);
+  release(); await flushing; await Promise.all([later, same]); assert.equal(provider.dirty, true);
   await provider.flush(); assert.equal(provider.dirty, false);
   assert.deepEqual(gitManager.calls.at(-1).files, ["data.json.later.json", "data.json"]);
   await provider.refresh(); assert.deepEqual(await provider.revert("revision", "actor"), { revertedCommits: 1 });
