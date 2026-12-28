@@ -10,6 +10,7 @@ import { createConfigBatch } from "./config-service-batch";
 import { createPublicDeltaEmitter } from "./config-service-deltas";
 import {
   boundSchemaRegistry,
+  createInternalEdit,
   createRegistryAccess,
   registerInternalConfigAccess,
   serializeConfigMutation,
@@ -368,6 +369,7 @@ export async function createWeaverConfigService(
     }),
   };
 
+  const internalEdit = createInternalEdit(service, getLayerValue);
   registerInternalConfigAccess(service, {
     ...createRegistryAccess({
       environment,
@@ -379,9 +381,13 @@ export async function createWeaverConfigService(
     }),
     read: async (key) => deepGet(getMergedState(), key),
     write: (layer, key, value, opts) =>
-      service.set(layer, key, value, withInternalWrite(opts)),
+      internalEdit(layer, key, () =>
+        service.set(layer, key, value, withInternalWrite(opts)),
+      ),
     remove: (layer, key, opts) =>
-      service.remove(layer, key, withInternalWrite(opts)),
+      internalEdit(layer, key, () =>
+        service.remove(layer, key, withInternalWrite(opts)),
+      ),
   });
 
   return service;

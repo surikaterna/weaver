@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGitStorageProvider, createInMemoryStorageProvider } from "@weaver-conf/storage-providers";
 import { createWeaverConfigService } from "../src/core/config-service.ts";
+import { createScopeManager } from "../src/core/scope-manager.ts";
 import { registerTestService } from "./fixtures/schema-authority.mjs";
 
 const scopePath = [{ scopeId: "tenant", value: "east" }];
@@ -27,17 +28,64 @@ test("registered scoped patches retain siblings from Git refresh and explicit re
   const schemaRegistry = await registerTestService(service, "app", "dev", {
     settings: { type: "object", properties: { flag: { type: "boolean" }, sibling: { type: "string" } } },
   });
+  const scopes = createScopeManager({ configService: service, schemaRegistry });
+  const provision = await scopes.provision({ scopeId: "tenant", value: "east", actor: "host" });
+  assert.equal(provision.success, true);
   const read = () => service.get("app.settings.sibling", { scopePath });
   assert.equal(await read(), "before");
-  for (const sibling of ["pulled", "reloaded"]) {
+  for (const sibling of ["before", "pulled", "reloaded"]) {
     if (sibling === "pulled") await service.refreshProviders();
-    else { await replace(sibling); await service.reloadProvider("git"); }
+    if (sibling === "reloaded") { await replace(sibling); await service.reloadProvider("git"); }
     assert.equal(await read(), sibling);
     const result = await service.patchRegisteredPath(layer, "/app/settings/flag", true, { schemaRegistry, scopePath });
     assert.equal(result.success, true, JSON.stringify(result));
     await service.flush();
     assert.deepEqual((await provider.loadLayer(layer)).entries.app.settings, { flag: true, sibling });
   }
+});
+
+test("reloading a non-owner cannot replace another provider's dynamic scope", async () => {
+  const first = createInMemoryStorageProvider({ id: "first", layer: "tenant" });
+  const second = createInMemoryStorageProvider({ id: "second", layer: "tenant" });
+  await first.writeLayer(layer, "key", "first");
+  await second.writeLayer(layer, "key", "second");
+  const service = await createWeaverConfigService({ providers: [first, second], environment: "dev" });
+  const read = () => service.get("key", { scopePath });
+  assert.equal(await read(), "first");
+  await first.writeLayer(layer, "key", "updated");
+  await service.reloadProvider("second");
+  assert.equal(await read(), "first");
+  await service.refreshProviders();
+  assert.equal(await read(), "updated");
+});
+
+test("a cold read completing mid-refresh cannot publish or return stale entries", async () => {
+  const provider = createInMemoryStorageProvider({ id: "tenant", layer: "tenant" });
+  const cold = Promise.withResolvers(), resume = Promise.withResolvers();
+  const pulling = Promise.withResolvers(), pulled = Promise.withResolvers();
+  let value = "before";
+  provider.loadLayer = async () => {
+    const captured = value;
+    cold.resolve();
+    await resume.promise;
+    return { entries: { key: captured } };
+  };
+  provider.refresh = async () => {
+    pulling.resolve();
+    await pulled.promise;
+    value = "after";
+  };
+  const service = await createWeaverConfigService({ providers: [provider], environment: "dev" });
+  const read = service.get("key", { scopePath });
+  await cold.promise;
+  const refresh = service.refreshProviders();
+  await pulling.promise;
+  resume.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual((await service.resolveAll()).scopes, {});
+  pulled.resolve();
+  await refresh;
+  assert.equal(await read, "after");
 });
 
 test("a cold scoped read finishing after refresh cannot repopulate stale data", async () => {

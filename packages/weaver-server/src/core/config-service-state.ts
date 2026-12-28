@@ -16,6 +16,7 @@ interface StateContext {
   readonly layerData: ReadonlyMap<string, Record<string, unknown>>;
   readonly dynamicScopeEntries: Map<string, Record<string, unknown>>;
   generation: number;
+  reloading?: Promise<void>;
 }
 
 async function warmScopeLayers(
@@ -25,11 +26,15 @@ async function warmScopeLayers(
   if (!scopePath?.length) return;
   for (const scope of scopePath) {
     const layer = `${scope.scopeId}:${scope.value}`;
-    for (const provider of state.providers) {
-      if (provider.layer !== scope.scopeId) continue;
-      await loadScope(state, provider, layer);
-    }
+    const owner = scopeOwner(state, scope.scopeId);
+    if (owner) await loadScope(state, owner, layer);
   }
+}
+
+function scopeOwner(state: StateContext, scopeId: string | undefined) {
+  return state.providers.find(
+    (provider) => provider.layer === scopeId && hasScopedLayerIo(provider),
+  );
 }
 
 async function loadScope(
@@ -39,6 +44,10 @@ async function loadScope(
 ): Promise<void> {
   if (!hasScopedLayerIo(provider)) return;
   while (!state.dynamicScopeEntries.has(layer)) {
+    if (state.reloading) {
+      await state.reloading;
+      continue;
+    }
     const generation = state.generation;
     const data = await provider.loadLayer(layer);
     // A cold read may finish after a refresh or a newer write.
@@ -54,11 +63,17 @@ async function reloadLayers(
   refresh: boolean,
 ) {
   const cached = state.dynamicScopeEntries;
-  const owners = new Map(
-    selected.map((provider) => [provider.layer, provider]),
-  );
+  const ownerOf = (layer: string) => {
+    const owner = scopeOwner(state, parseScopeLayer(layer)?.scopeId);
+    return owner && selected.includes(owner) ? owner : undefined;
+  };
   const base = new Map<string, Record<string, unknown>>();
   const next = new Map<string, Record<string, unknown>>();
+  let release: (() => void) | undefined;
+  state.generation++;
+  state.reloading = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   try {
     // Providers can share a checkout. Finish every pull before reading any file.
     if (refresh) {
@@ -67,20 +82,19 @@ async function reloadLayers(
     for (const provider of selected)
       base.set(provider.id, (await provider.load()).entries);
     for (const layer of cached.keys()) {
-      const owner = owners.get(parseScopeLayer(layer)?.scopeId ?? "");
+      const owner = ownerOf(layer);
       if (owner && hasScopedLayerIo(owner))
         next.set(layer, (await owner.loadLayer(layer)).entries);
     }
-    state.generation++;
     for (const [layer, entries] of next) cached.set(layer, entries);
     return base;
   } catch (error) {
     // A pull may have changed disk even if a subsequent load failed.
-    state.generation++;
-    for (const layer of cached.keys())
-      if (owners.has(parseScopeLayer(layer)?.scopeId ?? ""))
-        cached.delete(layer);
+    for (const layer of cached.keys()) if (ownerOf(layer)) cached.delete(layer);
     throw error;
+  } finally {
+    delete state.reloading;
+    release?.();
   }
 }
 
