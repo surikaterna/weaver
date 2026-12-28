@@ -54,7 +54,6 @@ function rootGates(
 ) {
   const { registry } = execution;
   return {
-    capture,
     ...rootWrites(execution, capture),
     assertBound: () => {
       const bound = capture();
@@ -67,14 +66,11 @@ function rootGates(
       layer?: string,
       aggregate = false,
     ): void {
-      const token = capture();
-      if (!token) return;
+      const token = capture() ?? forbidden();
       rootRead(execution, token, identity, path, operation, layer, aggregate);
     },
-    prepare(
-      token: ConfigurationAuthorityCapability,
-      identity: ConfigurationServiceIdentity,
-    ): Promise<void> {
+    prepare(identity: ConfigurationServiceIdentity): Promise<void> {
+      const token = capture() ?? forbidden();
       return prepareRequest(
         execution,
         token,

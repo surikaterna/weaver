@@ -12,3 +12,7 @@ request ports, with schema/policy admission, required flush, and coherent snapsh
 publication. Uncertain provider outcomes trigger one readback and a root-wide
 write fence; they do not imply rollback or durability. Add the shared canonical
 admission package subpath. Central server hosting remains separate.
+
+Breaking for preview hosts: with `hostAuthority` configured, bind a root
+capability before reading values or preloading scopes, or use request-local
+ports. An unbound host root now returns `FORBIDDEN` for these operations.

@@ -128,8 +128,9 @@ are read-only. No controller, token, registry, provider or writer is exposed.
 Use request-local ports for concurrent host requests, not per-request global
 `bindRoot`. Root binding gates all existing value/default/layer/namespace/scope/
 inspection/subscription/preload surfaces; queued preparation retains its original
-token even if the root is rebound. Without binding, host-owned root public reads
-retain the original read-only behavior.
+token even if the root is rebound. With `hostAuthority`, root value reads and
+scope preloads fail with `FORBIDDEN` until `bindRoot` succeeds. Request ports
+do not bind the root. Omit authority for the original read-only behavior.
 
 This increment admits only concrete registered **public primitive/null leaves**.
 Effective reads and inspection require one grant covering every selected

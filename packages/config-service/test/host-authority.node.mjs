@@ -81,11 +81,36 @@ test("controlled expiry and post-callback revocation are checked on synchronous 
   } finally { await root.dispose(); }
 });
 
+test("unbound authority roots deny value reads and scope hydration even without a controller callback", async () => {
+  for (const overrides of [{}, { onAuthorityReady: undefined }]) {
+    const setup = scopeOptions();
+    const { root, calls } = await hosted(setup.input, overrides);
+    try {
+      for (const read of [
+        () => root.get("/alpha/flag"), () => root.getWithDefault("/alpha/flag", "fallback"),
+        () => root.getAtLayer("base", "/alpha/flag"), () => root.inspect("/alpha/flag"),
+        () => root.getNamespace("/alpha"), () => root.onChange("/alpha/flag", () => {}),
+        () => root.getForScope("/alpha/flag", []), () => root.getForScope("/alpha/flag", setup.path1),
+      ]) assert.throws(read, { code: "FORBIDDEN" });
+      await assert.rejects(root.preloadScope(setup.path1), { code: "FORBIDDEN" });
+      assert.equal(calls.reads, 0);
+      assert.equal(setup.first.loads, 0);
+    } finally { await root.dispose(); }
+  }
+  const setup = scopeOptions();
+  const root = await createConfigurationService(setup.input);
+  try {
+    assert.equal(root.get("/alpha/flag"), "base");
+    await root.preloadScope(setup.path1);
+    assert.equal(root.getForScope("/alpha/flag", setup.path1), "one");
+  } finally { await root.dispose(); }
+});
+
 test("every bound root read surface denies thrown, Promise, malformed and denied decisions", async () => {
   for (const decide of [() => "denied", () => { throw Error("PRIVATE"); }, () => Promise.resolve("allowed"), () => Promise.reject(Error("PRIVATE")), () => ({ allowed: true }), () => undefined]) {
     const { root, controller, input } = await hosted(undefined, { hostAuthority: { authorizeReadSync: decide, async authorizeWrite() { return "allowed"; } } });
     try {
-      assert.equal(root.get("/beta/flag"), "other");
+      assert.throws(() => root.get("/beta/flag"), { code: "FORBIDDEN" });
       controller.bindRoot(controller.mint(principal(input)));
       for (const read of [() => root.get("/alpha/flag"), () => root.getWithDefault("/alpha/missing", "fallback"), () => root.getAtLayer("base", "/alpha/flag"), () => root.getNamespace("/alpha"), () => root.getForScope("/alpha/flag", []), () => root.inspect("/alpha/flag"), () => root.onChange("/alpha/flag", () => {})]) {
         assert.throws(read, (error) => { assert.equal(error.code, "FORBIDDEN"); assert.doesNotMatch(JSON.stringify(error), /PRIVATE/); return true; });
@@ -255,6 +280,10 @@ test("two selected ordered scopes stay detached and scoped ports share the publi
     const initial = root.revision; await port.prepare();
     assert.equal(port.get("/alpha/flag"), "two"); assert.equal(port.inspect("/alpha/flag").revision, port.revision);
     assert.deepEqual(port.identity.scopePath, full); assert.equal(root.revision, initial);
+    assert.throws(() => root.getForScope("/alpha/flag", full), { code: "FORBIDDEN" });
+    const bound = principal(setup.input);
+    bound.grants.push({ ...bound.grants[0], identity: port.identity });
+    controller.bindRoot(controller.mint(bound));
     assert.equal(root.getForScope("/alpha/flag", full), "two");
     assert.equal(setup.first.loads, 1); assert.equal(setup.second.loads, 1);
   } finally { await root.dispose(); }

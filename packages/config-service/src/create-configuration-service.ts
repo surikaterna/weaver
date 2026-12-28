@@ -161,9 +161,8 @@ function rootMethods(
     },
     preloadScope(scopePath) {
       try {
-        const token = state.authority?.capture();
-        return token && state.authority
-          ? state.authority.prepare(token, captureIdentity(state, scopePath))
+        return state.authority
+          ? state.authority.prepare(captureIdentity(state, scopePath))
           : preload(state, scopePath);
       } catch (error) {
         return Promise.reject(error);
