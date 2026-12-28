@@ -5,7 +5,7 @@ import {
   slotPathSchema,
 } from "@weaver-conf/config-types";
 import { z } from "zod";
-import { copySnapshotData } from "./descriptor-copy";
+import { captureForSchema, copySnapshotData } from "./descriptor-copy";
 import { assertSafePathSegment, buildPath, parsePath } from "./path";
 
 export const WEAVER_INTERNAL_ROOT = "/_weaver";
@@ -28,7 +28,7 @@ export interface CanonicalConfigPath {
 }
 
 export const canonicalConfigPathSchema = z.preprocess(
-  (input) => copySnapshotData(input, true),
+  captureForSchema(true),
   z
     .strictObject({
       path: z.string(),

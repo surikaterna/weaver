@@ -40,5 +40,9 @@ export function extractErrorMessage(err: unknown): string {
  * Type guard for Node.js system errors (ENOENT, EACCES, etc.).
  */
 export function isNodeError(err: unknown): err is NodeError {
-  return nodeErrorSchema.safeParse(err).success;
+  try {
+    return nodeErrorSchema.safeParse(err).success;
+  } catch {
+    return false;
+  }
 }

@@ -19,7 +19,7 @@ const domains = [
   ["config-engine", "registration-paths", ["canonicalConfigPathSchema"]],
 ];
 
-test("native contracts restore pinned schema input/output types", async () => {
+test("native contracts retain pinned types except the removed emergency flag", async () => {
   const directory = await mkdtemp(join(tmpdir(), "weaver-domain-types-"));
   try {
     const before = join(directory, "before"); await mkdir(before);
@@ -34,7 +34,12 @@ test("native contracts restore pinned schema input/output types", async () => {
       lines.push(`import * as A${index} from '${join(root, "packages", pkg, "src", module)}';`);
       for (const name of names) {
         for (const direction of ["input", "output"]) {
-          const b = `z.${direction}<typeof B${index}.${name}>`, a = `z.${direction}<typeof A${index}.${name}>`;
+          let b = `z.${direction}<typeof B${index}.${name}>`;
+          const a = `z.${direction}<typeof A${index}.${name}>`;
+          if (direction === "output" && name === "resolutionLayerSchema")
+            b = `Omit<${b}, 'trustedEmergency'>`;
+          if (direction === "output" && ["configurationSnapshotSchema", "resolutionSnapshotInputSchema"].includes(name))
+            b = `Omit<${b}, 'layers'> & { readonly layers: readonly Omit<${b}['layers'][number], 'trustedEmergency'>[] }`;
           lines.push(`type ${name}_${direction}_forward = Assert<[${b}] extends [${a}] ? true : false>;`);
           lines.push(`type ${name}_${direction}_reverse = Assert<[${a}] extends [${b}] ? true : false>;`);
           if (!name.startsWith("hydrated") || name === "hydratedConfigurationInspectionSchema")
@@ -62,7 +67,7 @@ test("native contracts restore pinned schema input/output types", async () => {
     const diagnostics = ts.getPreEmitDiagnostics(program);
     assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
       getCurrentDirectory: () => root, getCanonicalFileName: value => value, getNewLine: () => "\n" }));
-    console.log("Actual443ab01 source: 29 named schema domains, 58 input/output equivalence checks, strict types=[] skipLibCheck=false");
+    console.log("Actual443ab01 source: 29 named schema domains, 58 checks after emergency flag removal, strict types=[] skipLibCheck=false");
     assert.match(await readFile(join(before, "packages/config-types/src/schemas-service-capabilities.ts"), "utf8"), /\.strictObject/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
