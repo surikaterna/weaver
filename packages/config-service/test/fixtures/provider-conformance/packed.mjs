@@ -93,8 +93,9 @@ export async function packedProviderProof() {
     }
     // The consumer can reside on a different filesystem with an empty pnpm store.
     run("pnpm", ["add", "--lockfile-only", "--ignore-scripts", ...peers], directory);
-    run("pnpm", ["fetch", "--ignore-scripts", "--config.confirmModulesPurge=false"], directory);
-    run("pnpm", ["install", "--offline", "--frozen-lockfile", "--ignore-scripts", "--config.confirmModulesPurge=false"], directory);
+    const isolated = ["--store-dir", join(directory, "peer-store"), "--ignore-scripts", "--config.confirmModulesPurge=false"];
+    run("pnpm", ["fetch", ...isolated], directory);
+    run("pnpm", ["install", "--offline", "--frozen-lockfile", ...isolated], directory);
     await declarations(directory, true);
   });
 }

@@ -38,10 +38,12 @@ test("actual GitManager persists base/scoped files, retries a rejected local-rem
   const rejectionHook = join(remote, "hooks", "pre-receive");
   await writeFile(rejectionHook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   await assert.rejects(provider.flush(), /Git flush failed/); assert.equal(provider.dirty, true);
+  const pendingCommit = git(clone, "rev-parse", "HEAD");
   assert.equal(JSON.parse(git(clone, "show", "HEAD:data.json")).alpha.flag, "retry");
   assert.equal(JSON.parse(git(remote, "show", "main:data.json")).alpha.flag, "base");
   await rm(rejectionHook);
   await provider.flush(); assert.equal(provider.dirty, false);
+  assert.equal(git(remote, "rev-parse", "main"), pendingCommit);
   assert.equal(JSON.parse(git(remote, "show", "main:data.json")).alpha.flag, "retry");
   await provider.refresh();
   const reverted = await provider.revert(baseline, "fixture"); assert.ok(reverted.revertedCommits >= 3);
