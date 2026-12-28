@@ -47,6 +47,31 @@ test("object, patch and effective boundaries reject own schema slots and graph h
   assert.equal(reads, 0);
 });
 
+test("patch and effective reads re-resolve detached anchors after a registry change", async () => {
+  for (const mode of ["patch", "effective"]) for (const change of ["replace", "remove", "move"]) {
+    const { anchor, options } = preparationContext(plainPatchSchema());
+    let active = anchor, reads = 0;
+    options.schemaRegistry.resolveAnchor = async (path, environment) => {
+      assert.equal(environment, "test");
+      assert.equal(path, mode === "patch" ? "/billing/value" : "/billing");
+      return structuredClone(active);
+    };
+    const retrieve = async () => {
+      reads++;
+      await Promise.resolve();
+      active = change === "remove" ? null : structuredClone(anchor);
+      if (change === "move") active.path = "/other";
+      if (change === "replace") active.schema.properties.value.type = "string";
+      return mode === "patch" ? { value: "old" } : { value: 1 };
+    };
+    const result = mode === "patch"
+      ? await prepareRegisteredPatchWrite("/billing/value", 1, options, "test", retrieve)
+      : await validateRegisteredEffectiveConfiguration("/billing", options, "test", retrieve);
+    assert.equal(mode === "patch" ? result.success : result.valid, false);
+    assert.equal(reads, 1);
+  }
+});
+
 test("patch and effective recheck introduced hidden getters after exactly one awaited retrieval", async () => {
   for (const mode of ["patch", "effective"]) for (const returned of [undefined, { value: "old" }]) {
     const schema = plainPatchSchema();

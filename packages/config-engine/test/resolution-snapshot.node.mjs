@@ -86,7 +86,7 @@ test("forged snapshots and public schemas preflight hidden accessors, symbols an
     const forged = { ...root };
     Object.defineProperty(forged, "hidden", { get() { calls++; return 1; } });
     assert.throws(() => inspect(forged, "cfg"), code("VALIDATION_ERROR"));
-    assert.throws(() => engine.configurationSnapshotSchema.parse(forged), code("VALIDATION_ERROR"));
+    assert.equal(engine.configurationSnapshotSchema.safeParse(forged).success, false);
   }
   const getter = {}; Object.defineProperty(getter, "__proto__", { enumerable: true, get() { calls++; return {}; } });
   const setter = {}; Object.defineProperty(setter, "constructor", { set() { calls++; } });
@@ -134,11 +134,25 @@ test("ceilings tighten by ancestry, preserve siblings, block destructive missing
   assert.deepEqual(resolve([layer({ items: [{ x: 1 }] }), layer({ items: {} }, 1)], arrayCeiling).entries.items, [{ x: 1 }]);
 });
 
-test("trusted eligibility is explicit and never inferred from session naming", () => {
+test("public schema admission contains reflection errors and never executes accessors", () => {
+  const cycle = {}; cycle.self = cycle;
+  const { proxy, revoke } = Proxy.revocable({}, {}); revoke();
+  let calls = 0;
+  const accessor = { get layers() { calls++; return []; } };
+  for (const schema of [engine.canonicalConfigPathSchema, engine.resolutionSnapshotInputSchema]) {
+    for (const value of [cycle, proxy, accessor, Symbol(), new Date()]) {
+      assert.equal(schema.safeParse(value).success, false);
+    }
+  }
+  assert.equal(calls, 0);
+});
+
+test("session names and caller flags cannot grant emergency eligibility", () => {
   const ceilings = [{ path: ["x"], maxRank: 0 }];
   assert.equal(resolve([layer({ x: 1 }), layer({ x: 2 }, 2)], ceilings).entries.x, 1);
-  assert.equal(resolve([layer({ x: 1 }), layer({ x: 2 }, 2, { trustedEmergency: true })], ceilings).entries.x, 2);
-  assert.equal(resolve([layer({ x: 1 }), layer({ x: 2 }, 2, { trustedEmergency: true }), layer({ x: 3 }, 1)], ceilings).entries.x, 2);
+  const forged = layer({ x: 2 }, 2, { trustedEmergency: true });
+  assert.equal(engine.resolutionLayerSchema.safeParse(forged).success, false);
+  assert.throws(() => resolve([layer({ x: 1 }), forged], ceilings), code("VALIDATION_ERROR"));
 });
 
 test("ranks are finite configured positions, stack order wins and unknown ranks fail typed", () => {

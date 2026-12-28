@@ -2,6 +2,7 @@ import {
   createWeaverError,
   WeaverErrorInstance,
 } from "@weaver-conf/config-types";
+import { z } from "zod";
 import { isPlainObject } from "./merge-traversal";
 import { observeResolution } from "./resolution-observation";
 
@@ -128,6 +129,17 @@ export function copySnapshotData(
     invalid("Snapshot reflection failed");
   }
   return result;
+}
+
+export function captureForSchema(nullPrototype = false) {
+  return (input: unknown, context: z.RefinementCtx) => {
+    try {
+      return copySnapshotData(input, nullPrototype);
+    } catch {
+      context.addIssue({ code: "custom", message: "Invalid snapshot data" });
+      return z.NEVER;
+    }
+  };
 }
 
 export function freezeSnapshotData<T>(value: T): T {
