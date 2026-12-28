@@ -11,11 +11,13 @@ import { createPublicDeltaEmitter } from "./config-service-deltas";
 import {
   boundSchemaRegistry,
   createRegistryAccess,
-  hasScopedLayerIo,
   registerInternalConfigAccess,
   serializeConfigMutation,
 } from "./config-service-internal";
-import { createConfigServiceMutations } from "./config-service-mutations";
+import {
+  createConfigServiceMutations,
+  flushDirty,
+} from "./config-service-mutations";
 import { createRegisteredWriteOperations } from "./config-service-schema-writes";
 import {
   computeRevision,
@@ -64,20 +66,12 @@ export async function createWeaverConfigService(
   let batchDepth = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-  async function flushAllDirty(): Promise<void> {
-    for (const provider of providers) {
-      if (provider.flush && provider.dirty) {
-        await provider.flush();
-      }
-    }
-  }
-
   function autoFlush(): void {
     if (batchDepth > 0) return;
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      flushAllDirty().catch((err) =>
+      flushDirty(providers).catch((err) =>
         logger.error("[config] flush failed:", err),
       );
     }, flushDebounceMs);
@@ -148,6 +142,8 @@ export async function createWeaverConfigService(
     getMergedState,
     warmScopeLayers,
     getRevisionState,
+    reloadLayers,
+    loadScope,
   } = createConfigStateReader(providers, layerData, dynamicScopeEntries);
 
   const preflight = createConfigAdmission({
@@ -169,14 +165,7 @@ export async function createWeaverConfigService(
     const isDynamicScopedLayer =
       parsedLayer !== null && provider.layer === parsedLayer.scopeId;
     const canonicalLayer = normalizeScopeLayer(layer);
-    if (
-      isDynamicScopedLayer &&
-      hasScopedLayerIo(provider) &&
-      !dynamicScopeEntries.has(canonicalLayer)
-    ) {
-      const data = await provider.loadLayer(canonicalLayer);
-      dynamicScopeEntries.set(canonicalLayer, data.entries);
-    }
+    if (isDynamicScopedLayer) await loadScope(provider, canonicalLayer);
     const entries = isDynamicScopedLayer
       ? dynamicScopeEntries.get(canonicalLayer)
       : layerData.get(provider.id);
@@ -185,6 +174,17 @@ export async function createWeaverConfigService(
 
   function updateRevision(): void {
     revision = computeRevision(getRevisionState());
+  }
+
+  function reload(selected: ConfigurationStorageProvider[], refresh: boolean) {
+    return serializeConfigMutation(service, async () => {
+      try {
+        const base = await reloadLayers(selected, refresh);
+        for (const [id, entries] of base) layerData.set(id, entries);
+      } finally {
+        updateRevision();
+      }
+    });
   }
 
   updateRevision();
@@ -309,9 +309,7 @@ export async function createWeaverConfigService(
     async reloadProvider(providerId: string): Promise<void> {
       const provider = providers.find((p) => p.id === providerId);
       if (!provider) return;
-      const data = await provider.load();
-      layerData.set(provider.id, data.entries);
-      updateRevision();
+      await reload([provider], false);
     },
 
     set: mutations.set,
@@ -332,7 +330,7 @@ export async function createWeaverConfigService(
       } finally {
         batchDepth--;
         if (batchDepth === 0) {
-          await flushAllDirty();
+          await flushDirty(providers);
         }
       }
     },
@@ -342,19 +340,10 @@ export async function createWeaverConfigService(
         clearTimeout(debounceTimer);
         debounceTimer = null;
       }
-      await flushAllDirty();
+      await flushDirty(providers);
     },
 
-    async refreshProviders(): Promise<void> {
-      for (const provider of providers) {
-        if (provider.refresh) {
-          await provider.refresh();
-        }
-        const data = await provider.load();
-        layerData.set(provider.id, data.entries);
-      }
-      updateRevision();
-    },
+    refreshProviders: () => reload(providers, true),
 
     setMany: createConfigBatch({
       service: () => service,

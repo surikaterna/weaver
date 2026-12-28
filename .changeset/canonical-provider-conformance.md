@@ -23,8 +23,10 @@ stored documents rather than silently replacing them with empty data. Missing
 storage remains an empty document; an empty string is invalid JSON. Storage
 failures are sanitized and matching storage events are authoritative-reload hints.
 
-Git supports scoped reads and stages the exact base/scoped files changed. Failed
-flushes retain pending persistence; writes appended during a flush remain pending.
+Git supports scoped reads and stages literal base/scoped paths. Providers sharing
+a GitManager queue edits behind in-flight flushes. Failed flushes retain pending
+persistence. The legacy server attempts remaining dirty layers before reporting
+flush failures and reloads cached scopes on refresh or explicit provider reload.
 FS and Git reject writable hidden environment overlays. Represent a writable base
 and overlay as two separate providers targeting their respective files, with
 explicit ordered root bindings and writer policies. Read-only merged overlays

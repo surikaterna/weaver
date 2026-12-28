@@ -8,12 +8,14 @@ import {
   isSameScopeLayer,
   isScopedLayer,
   normalizeScopeLayer,
+  parseScopeLayer,
 } from "./scope-utils";
 
 interface StateContext {
   readonly providers: readonly ConfigurationStorageProvider[];
   readonly layerData: ReadonlyMap<string, Record<string, unknown>>;
   readonly dynamicScopeEntries: Map<string, Record<string, unknown>>;
+  generation: number;
 }
 
 async function warmScopeLayers(
@@ -24,12 +26,61 @@ async function warmScopeLayers(
   for (const scope of scopePath) {
     const layer = `${scope.scopeId}:${scope.value}`;
     for (const provider of state.providers) {
-      if (!hasScopedLayerIo(provider) || provider.layer !== scope.scopeId)
-        continue;
-      if (state.dynamicScopeEntries.has(layer)) continue;
-      const data = await provider.loadLayer(layer);
-      state.dynamicScopeEntries.set(layer, data.entries);
+      if (provider.layer !== scope.scopeId) continue;
+      await loadScope(state, provider, layer);
     }
+  }
+}
+
+async function loadScope(
+  state: StateContext,
+  provider: ConfigurationStorageProvider,
+  layer: string,
+): Promise<void> {
+  if (!hasScopedLayerIo(provider)) return;
+  while (!state.dynamicScopeEntries.has(layer)) {
+    const generation = state.generation;
+    const data = await provider.loadLayer(layer);
+    // A cold read may finish after a refresh or a newer write.
+    if (generation !== state.generation) continue;
+    if (!state.dynamicScopeEntries.has(layer))
+      state.dynamicScopeEntries.set(layer, data.entries);
+  }
+}
+
+async function reloadLayers(
+  state: StateContext,
+  selected: readonly ConfigurationStorageProvider[],
+  refresh: boolean,
+) {
+  const cached = state.dynamicScopeEntries;
+  const owners = new Map(
+    selected.map((provider) => [provider.layer, provider]),
+  );
+  const base = new Map<string, Record<string, unknown>>();
+  const next = new Map<string, Record<string, unknown>>();
+  try {
+    // Providers can share a checkout. Finish every pull before reading any file.
+    if (refresh) {
+      for (const provider of selected) await provider.refresh?.();
+    }
+    for (const provider of selected)
+      base.set(provider.id, (await provider.load()).entries);
+    for (const layer of cached.keys()) {
+      const owner = owners.get(parseScopeLayer(layer)?.scopeId ?? "");
+      if (owner && hasScopedLayerIo(owner))
+        next.set(layer, (await owner.loadLayer(layer)).entries);
+    }
+    state.generation++;
+    for (const [layer, entries] of next) cached.set(layer, entries);
+    return base;
+  } catch (error) {
+    // A pull may have changed disk even if a subsequent load failed.
+    state.generation++;
+    for (const layer of cached.keys())
+      if (owners.has(parseScopeLayer(layer)?.scopeId ?? ""))
+        cached.delete(layer);
+    throw error;
   }
 }
 
@@ -81,8 +132,14 @@ export function createConfigStateReader(
   layerData: ReadonlyMap<string, Record<string, unknown>>,
   dynamicScopeEntries: Map<string, Record<string, unknown>>,
 ) {
-  const state = { providers, layerData, dynamicScopeEntries };
+  const state = { providers, layerData, dynamicScopeEntries, generation: 0 };
   return {
+    reloadLayers: (
+      selected: readonly ConfigurationStorageProvider[],
+      refresh: boolean,
+    ) => reloadLayers(state, selected, refresh),
+    loadScope: (provider: ConfigurationStorageProvider, layer: string) =>
+      loadScope(state, provider, layer),
     getBaseEntries: () => baseEntries(state),
     getScopeState: (path: ScopeInstance[]) => scopeState(state, path),
     getAllScopes: () => allScopes(state),
