@@ -21,7 +21,7 @@ interface Visit {
 }
 
 /** Capture all own descriptors before domain parsers read fields. Never freeze a borrower. */
-function captureServiceData(input: unknown): ServiceDataCapture {
+export function captureServiceData(input: unknown): ServiceDataCapture {
   try {
     return captureGraph(input);
   } catch {
