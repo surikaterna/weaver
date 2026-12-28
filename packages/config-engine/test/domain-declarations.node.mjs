@@ -39,6 +39,9 @@ test("native contracts retain historical fields and explicitly migrate captured-
         for (const direction of ["input", "output"]) {
           let b = `z.${direction}<typeof B${index}.${name}>`, a = `z.${direction}<typeof A${index}.${name}>`;
           if (direction === "output") {
+            if (name === "resolutionLayerSchema") b = `Omit<${b}, 'trustedEmergency'>`;
+            if (["configurationSnapshotSchema", "resolutionSnapshotInputSchema"].includes(name))
+              b = `Omit<${b}, 'layers'> & { readonly layers: readonly Omit<${b}['layers'][number], 'trustedEmergency'>[] }`;
             if (name === "relativeConfigurationPathSchema") b = "readonly string[]";
             else a = `StripSources<${a}>`;
             if (name === "resolutionSnapshotInputSchema") a = `Omit<${a}, 'schemaDefaults'>`;

@@ -1,5 +1,5 @@
 import { createWeaverError } from "@weaver-conf/config-types";
-import { freezeSnapshotData } from "./descriptor-copy";
+import { copySnapshotData, freezeSnapshotData } from "./descriptor-copy";
 import { mergeObservedRecords } from "./merge-traversal";
 import { isPlainObject, ownDataValue } from "./own-data";
 import { assertSafePathSegment } from "./path";
@@ -72,7 +72,10 @@ function validatePlan(input: ResolutionSnapshotInput): void {
 export function resolveConfigurationSnapshot(
   input: ResolutionSnapshotInput,
 ): ConfigurationSnapshot {
-  const parsed = resolutionSnapshotInputSchema.safeParse(input);
+  // Capture once outside Zod to retain typed engine errors for executable data.
+  const parsed = resolutionSnapshotInputSchema.out.safeParse(
+    copySnapshotData(input),
+  );
   if (!parsed.success)
     throw createWeaverError(
       "VALIDATION_ERROR",
@@ -80,14 +83,13 @@ export function resolveConfigurationSnapshot(
     );
   validatePlan(parsed.data);
   const policy = compileResolutionPolicy(parsed.data.ceilings);
-  const emergency = compileResolutionPolicy([]);
   const baseline = parsed.data.schemaDefaults;
   let { entries, origin } =
     baseline && Object.keys(baseline).length
       ? mergeObservedRecords({}, baseline, undefined, {
           origin: schemaOrigin,
           rank: schemaOrigin.rank,
-          policy: emergency,
+          policy: compileResolutionPolicy([]),
         })
       : { entries: {}, origin: undefined };
   for (const layer of parsed.data.layers) {
@@ -101,7 +103,7 @@ export function resolveConfigurationSnapshot(
     const merged = mergeObservedRecords(entries, layer.entries, origin, {
       origin: originOf(layer),
       rank: layer.rank,
-      policy: layer.trustedEmergency ? emergency : sourcePolicy,
+      policy: sourcePolicy,
     });
     entries = merged.entries;
     origin = merged.origin;

@@ -102,14 +102,13 @@ test("source-local policy is confined to its entry, including equal-valued prove
   assert.equal(inspect(snapshot, "x").effectiveProviderId, "allowed");
 });
 
-test("explicit trusted emergency bypasses both numeric limits for only that entry", () => {
+test("caller emergency markers cannot exempt a source from numeric limits", () => {
   const sourceCeilings = [ceiling(["x"], 0)];
-  const snapshot = resolve([
+  assert.throws(() => resolve([
     layer("base", 0, { x: "base" }),
     layer("emergency", 2, { x: "emergency" }, { sourceCeilings, trustedEmergency: true }),
     layer("ordinary", 2, { x: "ordinary" }, { sourceCeilings }),
-  ], [ceiling(["x"], 0)]);
-  assert.equal(inspect(snapshot, "x").effectiveProviderId, "emergency");
+  ], [ceiling(["x"], 0)]), validationError);
   const namedOnly = resolve([
     layer("base", 0, { x: "base" }),
     layer("emergency", 2, { x: "ordinary" }, { layer: "emergency", sourceCeilings }),
@@ -117,23 +116,23 @@ test("explicit trusted emergency bypasses both numeric limits for only that entr
   assert.equal(inspect(namedOnly, "x").effectiveProviderId, "base");
 });
 
-test("all source-local ranks validate even for empty or emergency entries", () => {
+test("all source-local ranks validate even for empty entries", () => {
   for (const entries of [{}, { x: 1 }]) {
-    for (const trustedEmergency of [false, true]) {
+    for (const extra of [{}, { trustedEmergency: true }]) {
       for (const maxRank of [99, NaN, Infinity]) {
         assert.throws(() => resolve([
           layer("source", 2, entries, {
-            trustedEmergency, sourceCeilings: [ceiling(["x"], maxRank)],
+            ...extra, sourceCeilings: [ceiling(["x"], maxRank)],
           }),
         ]), validationError);
       }
     }
   }
   assert.throws(() => resolve([
-    layer("source", 99, {}, { trustedEmergency: true, sourceCeilings: [] }),
+    layer("source", 99, {}, { sourceCeilings: [] }),
   ]), validationError);
   assert.throws(() => resolve([
-    layer("source", 2, {}, { trustedEmergency: true }),
+    layer("source", 2, {}),
   ], [ceiling(["x"], 99)]), validationError);
   const snapshot = resolve([
     layer("source", 2, { x: 1 }, { sourceCeilings: [ceiling(["x"], 1)] }),
@@ -163,7 +162,7 @@ test("invalid source policy shape and accessors fail before executing code", () 
   const accessor = { get path() { calls++; return ["x"]; }, maxRank: 0 };
   for (const sourceCeilings of [null, {}, [accessor], [ceiling(["__proto__"], 0)]]) {
     assert.throws(() => resolve([
-      layer("source", 1, {}, { sourceCeilings, trustedEmergency: true }),
+      layer("source", 1, {}, { sourceCeilings }),
     ]), validationError);
   }
   assert.equal(calls, 0);

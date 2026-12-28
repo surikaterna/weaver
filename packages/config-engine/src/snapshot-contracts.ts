@@ -1,11 +1,11 @@
 import { isReservedPathSegment } from "@weaver-conf/config-types";
 import { z } from "zod";
-import { copySnapshotData } from "./descriptor-copy";
+import { captureForSchema } from "./descriptor-copy";
 import { isPlainObject } from "./own-data";
 
 // Admission is descriptor-first; a parsed DTO is never an engine-issued handle.
 function guarded<T extends z.ZodType>(schema: T) {
-  return z.preprocess((value) => copySnapshotData(value), schema);
+  return z.preprocess(captureForSchema(), schema);
 }
 
 // A record parser would discard own __proto__ data. Keep the captured body intact.
@@ -37,7 +37,6 @@ const ceilingSchema = z
 const layerSchema = originSchema
   .extend({
     entries: dataRecordSchema,
-    trustedEmergency: z.boolean().optional(),
     sourceCeilings: z.array(ceilingSchema).readonly().optional(),
     merge: z.unknown().optional(),
   })

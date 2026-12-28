@@ -7,16 +7,9 @@ import {
   validateEffectiveConfiguration,
   validatePartialConfiguration,
 } from "@weaver-conf/config-engine";
-import {
-  type ConfigurationValidationSession,
-  createConfigurationValidationSession,
-} from "@weaver-conf/config-engine/internal/schema-validation-session";
+import { createConfigurationValidationSession } from "@weaver-conf/config-engine/internal/schema-validation-session";
 import { buildSchemaPatch } from "@weaver-conf/config-service/admission";
-import type {
-  ConfigurationPropertySchema,
-  ScopeInstance,
-  WriteResult,
-} from "@weaver-conf/config-types";
+import type { ScopeInstance, WriteResult } from "@weaver-conf/config-types";
 import {
   admitAnchorSchema,
   admitWriteSchema,
@@ -240,7 +233,12 @@ export async function prepareRegisteredPatchWrite(
   defaultEnvironment: string,
   getLayerValue: (key: string) => Promise<unknown>,
 ): Promise<SchemaWritePreparation> {
-  const resolved = await resolveWriteAnchor(path, options, defaultEnvironment);
+  const context = {
+    schemaRegistry: options.schemaRegistry,
+    environment: options.environment ?? defaultEnvironment,
+  };
+  const lookup = () => resolveWriteAnchor(path, context, defaultEnvironment);
+  const resolved = await lookup();
   if (!resolved.success) return resolved;
   const anchorPath = ownAnchorPath(resolved.anchor);
   if (anchorPath === undefined) return unsafeAnchor(resolved);
@@ -256,33 +254,36 @@ export async function prepareRegisteredPatchWrite(
   const patchValidation = session.validatePatch(relativeSegments, value);
   if (!patchValidation.valid)
     return validationFailure(patchValidation, resolved);
+  const baseValue = await getLayerValue(anchor.storageKey);
+  // Registry reads can return detached clones. Rechecking the old object
+  // cannot detect a replacement while storage was being read.
+  const current = await lookup();
+  if (!current.success) return current;
+  if (ownAnchorPath(current.anchor) !== anchor.path)
+    return unsafeAnchor(current);
   return preparePatchedValue(
-    resolved,
+    current,
     anchor,
     relativeSegments,
     value,
-    session,
-    admitted.schema,
-    getLayerValue,
+    baseValue,
   );
 }
 
-async function preparePatchedValue(
+function preparePatchedValue(
   resolved: ResolvedWriteAnchor,
   anchor: CanonicalConfigPath,
   segments: readonly string[],
   value: unknown,
-  session: ConfigurationValidationSession,
-  schema: ConfigurationPropertySchema,
-  getLayerValue: (key: string) => Promise<unknown>,
-): Promise<SchemaWritePreparation> {
-  const baseValue = await getLayerValue(anchor.storageKey);
+  baseValue: unknown,
+): SchemaWritePreparation {
   const admitted = admitWriteSchema(resolved);
   if (!admitted.success) return admitted;
-  if (admitted.schema !== schema)
-    session = createConfigurationValidationSession(admitted.schema, {
-      path: anchor.segments,
-    });
+  const session = createConfigurationValidationSession(admitted.schema, {
+    path: anchor.segments,
+  });
+  const leaf = session.validatePatch(segments, value);
+  if (!leaf.valid) return validationFailure(leaf, resolved);
   if (baseValue !== undefined) {
     const validation = session.validatePartial(baseValue);
     if (!validation.valid) return validationFailure(validation, resolved);
@@ -315,10 +316,10 @@ export async function validateRegisteredEffectiveConfiguration(
   const environment = options.environment ?? defaultEnvironment;
   const normalized = normalizeCanonicalPath(path);
   if (!normalized.success) return invalidPathValidation(normalized.message);
-  const anchor = await options.schemaRegistry.resolveAnchor(
-    normalized.value.path,
-    environment,
-  );
+  const registry = options.schemaRegistry;
+  const lookup = () =>
+    registry.resolveAnchor(normalized.value.path, environment);
+  const anchor = await lookup();
   const anchorPath = anchor === null ? undefined : ownAnchorPath(anchor);
   if (anchor !== null && anchorPath === undefined)
     return unsafeSchema(normalized.value.segments).validation;
@@ -331,7 +332,10 @@ export async function validateRegisteredEffectiveConfiguration(
   const admitted = admitAnchorSchema(anchor, normalized.value.segments);
   if (!admitted.success) return admitted.validation;
   const value = await getEffectiveValue(normalized.value.storageKey);
-  const current = admitAnchorSchema(anchor, normalized.value.segments);
+  const refreshed = await lookup();
+  if (!refreshed || ownAnchorPath(refreshed) !== normalized.value.path)
+    return unsafeSchema(normalized.value.segments).validation;
+  const current = admitAnchorSchema(refreshed, normalized.value.segments);
   if (!current.success) return current.validation;
   return validateEffectiveConfiguration(current.schema, value, {
     path: normalized.value.segments,

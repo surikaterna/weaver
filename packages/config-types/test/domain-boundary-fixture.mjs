@@ -58,8 +58,8 @@ export function exerciseDomainBoundaries(types, engine, registry) {
   check(!types.configurationServiceIdentitySchema.safeParse(accessorIdentity).success, "own identity accessor rejection");
   const accessorOrigin = { providerId: "p", rank: 0 };
   Object.defineProperty(accessorOrigin, "layer", { enumerable: true, get() { callbacks++; return "base"; } });
-  try { engine.resolutionOriginSchema.parse(accessorOrigin); throw Error("missing accessor rejection"); }
-  catch (error) { check(error.code === "VALIDATION_ERROR", "typed snapshot accessor rejection"); }
+  const rejected = engine.resolutionOriginSchema.safeParse(accessorOrigin);
+  check(!rejected.success && rejected.error.issues[0].code === "custom", "typed snapshot accessor rejection");
   check(types.serviceIdSchema.min(2).safeParse("example").success, "native string extension");
   check(types.relativeConfigurationPathSchema.out.unwrap().min(0).safeParse(["literal.dot", "panel"]).success, "native relative array extension");
   const identityObject = types.configurationServiceIdentitySchema.out.unwrap();

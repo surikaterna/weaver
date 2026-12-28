@@ -11,7 +11,9 @@
 Add optional source-local ceilings to resolution layers. The canonical resolver
 intersects them with global ceilings using physical configured ranks while
 preserving input stack order, atomic replacement protection, and source origins.
-All ceiling ranks are validated even for empty or trusted-emergency layers.
+All supplied ceiling ranks are validated, including on empty layers. Emergency
+exceptions are compiled by the service from its confined session bindings,
+not from caller or provider flags.
 Omitting source ceilings preserves existing resolution behavior.
 
 Enable registered configured-name ceilings across native service snapshots,

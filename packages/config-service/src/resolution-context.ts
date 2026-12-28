@@ -74,7 +74,6 @@ export function resolutionLayers(
       providerId: item.layer.providerId,
       rank: item.selection.rank,
       entries: item.layer.entries,
-      trustedEmergency: ref?.emergency === true,
     });
   }
   return layers;
@@ -91,11 +90,33 @@ export function resolveRegisteredLayers(
     candidates: layers,
     schemaDefaults: context.schemaDefaults,
   });
+  // Only service-owned session slots can carry an emergency exemption.
+  // Compile restrictions onto every other source, including view tiers.
+  const emergency = [...context.sessions.values()].filter(
+    (ref) => ref.emergency,
+  );
+  const planned =
+    emergency.length === 0
+      ? layers
+      : layers.map((layer) => {
+          const exempt = emergency.some(
+            ({ selection }) =>
+              selection.rank === layer.rank &&
+              selection.captured.binding.id === layer.providerId &&
+              selection.captured.binding.layer === layer.layer,
+          );
+          return {
+            ...layer,
+            sourceCeilings: exempt
+              ? []
+              : [...evidence.ceilings, ...(layer.sourceCeilings ?? [])],
+          };
+        });
   return resolveConfigurationSnapshot({
-    layers,
+    layers: planned,
     schemaDefaults: context.schemaDefaults,
     configuredRanks: context.configuredRanks,
-    ceilings: evidence.ceilings,
+    ceilings: emergency.length === 0 ? evidence.ceilings : [],
   });
 }
 

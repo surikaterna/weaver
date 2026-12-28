@@ -332,7 +332,7 @@ describe("schema-registered config writes", () => {
     expect(result).toEqual({ success: false, result: schemaFailure("/billing/value", "/billing", candidateError()) });
     expect(events).toEqual(["existing"]);
     expect(keys).toEqual(["billing"]);
-    expect(context.resolutions).toEqual([["/billing/value", "test"]]);
+    expect(context.resolutions).toEqual(Array(2).fill(["/billing/value", "test"]));
     expect(validatePartialConfiguration(schema, { kind: "text", value: "old" }).valid).toBe(true);
     await expectPreparationNoEffects(effects, expectNoEffects, expect);
   });
@@ -348,7 +348,7 @@ describe("schema-registered config writes", () => {
     );
     expect(result).toEqual({ success: true, key: "billing", value: { kind: "text", value: "new" } });
     expect(keys).toEqual(["billing"]);
-    expect(context.resolutions).toEqual([["/billing/value", "test"]]);
+    expect(context.resolutions).toEqual(Array(2).fill(["/billing/value", "test"]));
     await expectPreparationNoEffects(effects, expectNoEffects, expect);
   });
 
@@ -418,7 +418,7 @@ describe("schema-registered config writes", () => {
     expect(schema.anyOf[0]).toBe(branch);
     expect(keys).toEqual(["billing"]);
     expect(events).toEqual(["layer-read", "schema-mutated"]);
-    expect(context.resolutions).toEqual([["/billing/value", "test"]]);
+    expect(context.resolutions).toEqual(Array(2).fill(["/billing/value", "test"]));
     const fresh = validatePartialConfiguration(schema, { value: 1 }, { path: ["billing"] });
     expect(fresh).toEqual({ valid: false, errors: [candidateError()] });
     expect(validatePartialConfiguration(schema, { value: "old" }).valid).toBe(true);
@@ -444,7 +444,7 @@ describe("schema-registered config writes", () => {
     expect(second).toEqual({ success: true, key: "billing", value: { value: 1 } });
     expect(keys).toEqual(["billing", "billing"]);
     expect(events).toEqual(["layer-read", "schema-mutated", "existing"]);
-    expect(context.resolutions).toEqual([["/billing/value", "test"], ["/billing/value", "test"]]);
+    expect(context.resolutions).toEqual(Array(4).fill(["/billing/value", "test"]));
     expect(validatePartialConfiguration(schema, second.value)).toEqual({ valid: true, errors: [] });
     await expectPreparationNoEffects(effects, expectNoEffects, expect);
   });
@@ -507,7 +507,7 @@ describe("schema-registered config writes", () => {
     expect(result).toEqual({ success: false, result: schemaFailure("/billing/value", "/billing", accessorError("value")) });
     expect(counter.reads).toBe(0);
     expect(keys).toEqual(["billing"]);
-    expect(context.resolutions).toEqual([["/billing/value", "test"]]);
+    expect(context.resolutions).toEqual(Array(2).fill(["/billing/value", "test"]));
     expect(Object.hasOwn(schema, "anyOf")).toBe(false);
     expect(Object.getOwnPropertyDescriptor(existing, "value")).toEqual(descriptor);
     expect(Object.getPrototypeOf(existing)).toBe(prototype);
@@ -530,7 +530,7 @@ describe("schema-registered config writes", () => {
     expect(result).toEqual({ success: false, result: schemaFailure("/billing/value", "/billing", accessorError("value")) });
     expect(counter.reads).toBe(0);
     expect(keys).toEqual(["billing"]);
-    expect(context.resolutions).toEqual([["/billing/value", "test"]]);
+    expect(context.resolutions).toEqual(Array(2).fill(["/billing/value", "test"]));
     expect(Object.hasOwn(schema, "anyOf")).toBe(false);
     expect(Object.getOwnPropertyDescriptor(existing, "value")).toEqual(descriptor);
     expect(Object.getPrototypeOf(existing)).toBe(prototype);
