@@ -5,6 +5,25 @@ import { WritableMemory, writableOptions, commands } from "./fixtures/writable-m
 import { principal } from "./fixtures/authority.mjs";
 import { registration, viewSchema } from "./fixtures/memory.mjs";
 
+test("activation publishes the new session source before any override is written", async () => {
+  for (const emergency of [false, true]) {
+    const s = await sessionHost();
+    try {
+      const read = () => s.reader.inspect(["flag"]);
+      const before = read();
+      const activation = await s.activate({ emergency });
+      assert.equal(activation.ok, true);
+      const active = read();
+      assert.notEqual(active.revision, before.revision);
+      assert.deepEqual(active.effective, before.effective);
+      assert.deepEqual(active.contributions.map(({ layer, state }) => [layer, state]),
+        [["base", "value"], ["incident", "missing"]]);
+      assert.equal((await s.sessions.deactivate({ sessionId: activation.value.id })).ok, true);
+      assert.deepEqual(read().contributions, before.contributions);
+    } finally { await s.root.dispose(); }
+  }
+});
+
 test("schema restaging retains session contributions and expiry never preserves an invalid privileged fallback", async () => {
   const provider = new WritableMemory(), input = writableOptions([provider]);
   input.schemas[0].schema = { type: "object", properties: {
