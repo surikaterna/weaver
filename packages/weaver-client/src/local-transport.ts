@@ -1,7 +1,13 @@
-import { deepGet, deepRemove, deepSet } from "@weaver-conf/config-engine";
+import { deepGet } from "@weaver-conf/config-engine";
 import type { ScopeDefinition, ScopeInstance } from "@weaver-conf/config-types";
-import { formatScopePath } from "@weaver-conf/config-types";
-import type { WeaverTransport, WriteOptions, WriteResult } from "./transport";
+import {
+  captureServiceData,
+  configSnapshotSchema,
+  formatScopePath,
+} from "@weaver-conf/config-types";
+import { z } from "zod";
+import { unidentifiedTransport } from "./client-unsupported";
+import type { WeaverTransport } from "./transport";
 import type {
   ConfigDelta,
   ConfigSnapshot,
@@ -10,10 +16,24 @@ import type {
   Unsubscribe,
 } from "./types";
 
-export interface LocalTransportOptions {
-  snapshot: ConfigSnapshot;
-  latencyMs?: number;
-}
+export const localTransportOptionsSchema = z.preprocess(
+  (value, ctx) => {
+    const data = captureServiceData(value);
+    if (data.success) return data.value;
+    ctx.addIssue({
+      code: "custom",
+      message: "Invalid local transport options",
+    });
+    return z.NEVER;
+  },
+  z.strictObject({
+    snapshot: configSnapshotSchema,
+    latencyMs: z.number().nonnegative().optional(),
+  }),
+);
+export type LocalTransportOptions = z.output<
+  typeof localTransportOptionsSchema
+>;
 
 export interface LocalTransport extends WeaverTransport {
   pushDelta(delta: ConfigDelta): void;
@@ -33,18 +53,17 @@ function buildScopeKey(scopePath: ScopeInstance[]): string {
 export function createLocalTransport(
   options: LocalTransportOptions,
 ): LocalTransport {
-  const { snapshot, latencyMs } = options;
+  const { snapshot, latencyMs } = localTransportOptionsSchema.parse(options);
   const subscribers = new Set<(delta: ConfigDelta) => void>();
 
   async function withLatency<T>(value: T): Promise<T> {
     if (latencyMs && latencyMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, latencyMs));
     }
-    return value;
+    return structuredClone(value);
   }
 
   return {
-    writeAuthority: "local",
     async resolveAll(_opts?: ResolveOptions): Promise<ConfigSnapshot> {
       return withLatency(snapshot);
     },
@@ -89,31 +108,9 @@ export function createLocalTransport(
       return withLatency({ key, value, source: "local" });
     },
 
-    async set(
-      key: string,
-      value: unknown,
-      _options?: WriteOptions,
-    ): Promise<WriteResult> {
-      deepSet(snapshot.entries, key, value);
-      return withLatency({ success: true, revision: `local-${Date.now()}` });
-    },
-
-    async remove(key: string, _options?: WriteOptions): Promise<WriteResult> {
-      // SAFETY: snapshot.entries is Record<string, unknown>
-      deepRemove(snapshot.entries, key);
-      return withLatency({ success: true, revision: `local-${Date.now()}` });
-    },
-
-    async setMany(
-      entries: Record<string, unknown>,
-      _options?: WriteOptions,
-    ): Promise<WriteResult> {
-      for (const [key, value] of Object.entries(entries)) {
-        // SAFETY: snapshot.entries is Record<string, unknown>
-        deepSet(snapshot.entries, key, value);
-      }
-      return withLatency({ success: true, revision: `local-${Date.now()}` });
-    },
+    set: async () => unidentifiedTransport(),
+    remove: async () => unidentifiedTransport(),
+    setMany: async () => unidentifiedTransport(),
 
     async listScopes(): Promise<ScopeDefinition[]> {
       const scopeIds = new Set<string>();

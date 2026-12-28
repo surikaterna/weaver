@@ -168,3 +168,23 @@ When migrating from a Zod-based namespace definition, register a `ConfigurationP
 ## License
 
 MIT
+
+### Choosing a local client
+
+A snapshot is a read-only copy. None of its write methods generate a revision or a storage effect; they return `WRITE_UNAVAILABLE`. Synthetic `pushDelta` notifications are for presentation/testing, not a way to persist changes. A custom transport's declared write mode describes its implementation, not a Weaver-issued permission.
+
+For live embedded configuration, keep the host's provider and registry as the source of truth:
+
+```ts
+import { createBoundClient } from "@weaver-conf/weaver-client/bound";
+
+const viewer = createBoundClient(host.reader);
+const title = viewer.get(["title"]); // synchronous projected read
+// Only pass a writer to a component that should be able to edit.
+const editor = createBoundClient(host.reader, host.writer);
+const result = await editor.set(["title"], "New title");
+```
+
+Bind the reader and writer from the **same host**. The SDK has no root identity check: mixing handles from separate hosts can send an authorized edit to one while the UI reads another. Pass the resulting client onward, not the host capability mint.
+
+Paths here are relative literal segments, not dot-delimited SDK keys. `editor.apply(edits)` submits one ordered batch; inspect `outcome`/`results` on failure and **do not automatically retry**. No SDK registry, second snapshot, remote sync, or background write queue is involved. See [Reading room](../../examples/react-webclient/) for the host, subscriptions and audit sink.

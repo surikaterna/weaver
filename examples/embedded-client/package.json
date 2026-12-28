@@ -1,0 +1,16 @@
+{
+  "name": "weaver-embedded-client-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "node demo.mjs",
+    "test": "node --test test/display.test.mjs"
+  },
+  "dependencies": {
+    "@weaver-conf/config-service": "*",
+    "@weaver-conf/config-types": "*",
+    "@weaver-conf/storage-provider-static-json": "*",
+    "@weaver-conf/storage-providers": "*",
+    "@weaver-conf/weaver-client": "*"
+  }
+}

@@ -8,6 +8,7 @@ import {
   validatePartialConfiguration,
 } from "@weaver-conf/config-engine";
 import { createConfigurationValidationSession } from "@weaver-conf/config-engine/internal/schema-validation-session";
+import { buildSchemaPatch } from "@weaver-conf/config-service/admission";
 import type { ScopeInstance, WriteResult } from "@weaver-conf/config-types";
 import {
   admitAnchorSchema,
@@ -23,7 +24,6 @@ import {
   validationFailure,
   writeFailure,
 } from "./config-service-schema-errors";
-import { buildSchemaPatch } from "./config-service-schema-patches";
 import type {
   EffectiveValidationContext,
   SchemaWriteContext,

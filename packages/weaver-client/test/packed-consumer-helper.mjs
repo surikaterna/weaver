@@ -11,7 +11,7 @@ export const requireTool = createRequire(join(root, "package.json"));
 export const browserExports = [
   "HttpResponseContractError", "HttpServerResponseError", "createClientSchemaRegistry",
   "createHttpTransport", "createIndexedDbPersistence", "createInstanceClient",
-  "createLocalTransport", "createNamespaceClient", "createScopeLoader",
+  "createLocalTransport", "localTransportOptionsSchema", "createNamespaceClient", "createScopeLoader",
   "createStalenessMonitor", "createSyncRuntimeBridge", "createWeaverClient",
   "createWeaverSyncTransport", "createWriteQueue", "fetchWithRetry", "flattenObject",
   "validateOnRead", "validateOnWrite", "withMiddleware",
