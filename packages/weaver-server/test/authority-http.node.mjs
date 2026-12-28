@@ -371,6 +371,31 @@ test("malformed first JSON body uses authority errors without an automatic ETag"
   } finally { await server?.close(); await fixture.cleanup(); }
 });
 
+test("a partial-layer grant cannot shadow complete access or combine with another partial grant", async () => {
+  const fixture = await filesystemHost(); let server;
+  const map = fixture.authority.mapPrincipal;
+  let complete = true;
+  fixture.authority.mapPrincipal = (...args) => {
+    const principal = map(...args), grant = principal.grants[0];
+    const narrow = { ...grant, namespace: "/example/name", layers: ["late"] };
+    return { ...principal, grants: complete ? [narrow, grant] :
+      [narrow, { ...narrow, layers: ["base", "tenant"] }] };
+  };
+  try {
+    server = await startWeaverServer(fixture.options);
+    const path = "/v1/config/example/name";
+    assert.equal(success(await http(server, path)).value, "base");
+    success(await http(server, `${path}?inspect`));
+    success(await http(server, `${path}?layer=late`, { method: "PUT", body: { value: "edited" } }));
+    complete = false;
+    const before = effects(fixture);
+    rejected(await http(server, path), 403, "FORBIDDEN");
+    rejected(await http(server, `${path}?inspect`), 403, "FORBIDDEN");
+    rejected(await http(server, `${path}?layer=late`, { method: "DELETE" }), 403, "FORBIDDEN");
+    assert.deepEqual(effects(fixture), before);
+  } finally { await server?.close(); await fixture.cleanup(); }
+});
+
 test("a narrower write grant does not shadow a broader read grant", async () => {
   const fixture = await filesystemHost(); let server;
   const map = fixture.authority.mapPrincipal;

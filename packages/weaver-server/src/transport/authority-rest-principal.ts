@@ -75,10 +75,40 @@ function sameIdentity(
   );
 }
 
+function preparedNamespaces(
+  principal: TrustedPrincipalSnapshot,
+  identity: ConfigurationServiceIdentity,
+  layers: ServerAuthorityOptions["configuration"]["layers"],
+) {
+  // prepare() needs a complete read grant at the exact port namespace.
+  // It can be distinct from the operation grant; never union partial grants.
+  return new Set(
+    principal.grants
+      .filter(
+        (grant) =>
+          sameIdentity(grant.identity, identity) &&
+          grant.operations.includes("read") &&
+          layers.every((slot) => grant.layers.includes(slot.layer)),
+      )
+      .map((grant) => grant.namespace),
+  );
+}
+
 function selectedNamespace(
   principal: TrustedPrincipalSnapshot,
   selected: SelectedAuthorityRequest,
+  layers: ServerAuthorityOptions["configuration"]["layers"],
 ) {
+  const prepared = preparedNamespaces(principal, selected.identity, layers);
+  const required =
+    selected.method === "GET"
+      ? layers
+          .filter(
+            (slot) =>
+              slot.kind === "fixed" || selected.identity.scopePath.length > 0,
+          )
+          .map((slot) => slot.layer)
+      : [selected.options.layer];
   const operation =
     selected.method === "GET"
       ? selected.inspect
@@ -90,8 +120,8 @@ function selectedNamespace(
       const segments = parseCanonicalConfigPath(grant.namespace).segments;
       return (
         grant.operations.includes(operation) &&
-        (selected.method === "GET" ||
-          grant.layers.includes(selected.options.layer)) &&
+        prepared.has(grant.namespace) &&
+        required.every((layer) => grant.layers.includes(layer)) &&
         sameIdentity(grant.identity, selected.identity) &&
         segments.every(
           (segment, index) => selected.parsed.segments[index] === segment,
@@ -119,7 +149,11 @@ export async function withAuthorityRequest<T>(
 ): Promise<T> {
   assertOpen();
   const principal = mappedPrincipal(options, context, selected.identity);
-  const namespace = selectedNamespace(principal, selected);
+  const namespace = selectedNamespace(
+    principal,
+    selected,
+    options.configuration.layers,
+  );
   assertOpen();
   const token = controller.mint(principal);
   try {
