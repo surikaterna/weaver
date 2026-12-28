@@ -24,8 +24,26 @@ async function checkout(t) {
   const gitManager = createGitManager({ repoUrl: remote, localPath: clone, git: simpleGit().env(env) });
   const cloned = await gitManager.ensureClone();
   assert.equal(cloned.success, true, cloned.error);
-  return { git, remote, clone, baseline, gitManager };
+  return { git, remote, seed, clone, baseline, gitManager };
 }
+
+test("flush cannot silently pull a sibling scope; explicit refresh and retry preserve both edits", async (t) => {
+  const { git, remote, seed, clone, gitManager } = await checkout(t);
+  const provider = createGitStorageProvider({ id: "git", layer: "base", filePath: "data.json", gitManager });
+  const file = "data.json.tenant%3Aeast.json";
+  await writeFile(join(seed, file), '{"app":{"sibling":"remote"}}');
+  git(seed, "add", file); git(seed, "commit", "-m", "remote scope"); git(seed, "push");
+  await provider.write("alpha.flag", "local");
+  await assert.rejects(provider.flush(), /Git flush failed/);
+  assert.equal(provider.dirty, true);
+  await assert.rejects(readFile(join(clone, file)), { code: "ENOENT" });
+  await provider.refresh();
+  assert.equal((await provider.loadLayer("tenant:east")).entries.app.sibling, "remote");
+  await provider.flush();
+  assert.equal(provider.dirty, false);
+  assert.equal(JSON.parse(git(remote, "show", "main:data.json")).alpha.flag, "local");
+  assert.equal(JSON.parse(git(remote, "show", `main:${file}`)).app.sibling, "remote");
+});
 
 test("shared checkout flushes two tracked layers independently and treats wildcard scopes literally", async (t) => {
   const { git, remote, clone, gitManager } = await checkout(t);

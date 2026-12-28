@@ -124,10 +124,8 @@ export function createGitManager(options: GitManagerOptions): GitManager {
           ]);
           if (staged)
             await git.raw(["commit", "--only", "-m", message, "--", ...paths]);
-          // A sibling layer may have uncommitted edits. Never stash those or
-          // include them in this commit. A normal push still rejects divergence.
-          const dirty = await git.raw(["status", "--porcelain", "-uno"]);
-          if (!dirty) await git.pull(["--rebase"]);
+          // Pulling here could change other cached layers behind the service's
+          // back. Only explicit refresh coordinates a pull with cache reload.
           await git.push();
           return { success: true as const, data: undefined };
         });

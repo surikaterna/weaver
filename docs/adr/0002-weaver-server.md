@@ -1192,9 +1192,9 @@ Operations that use the queue:
 
 Queue behavior:
 1. Operations execute one at a time, in FIFO order
-2. Before each push: `git pull --rebase` to incorporate external changes
-3. If push fails (conflict from external change): retry with rebase (max 3 retries)
-4. If retries exhausted: reject the operation, log error, return `GIT_ERROR`
+2. Push only the local commits. An implicit pull could change cached scopes without a coordinated reload.
+3. If a push fails, retain pending persistence and report failure. Do not replay mutations.
+4. On remote divergence, explicitly refresh (`git pull --rebase` plus provider and scope reload), resolve any conflicts, then retry persistence.
 5. Queue depth limit: configurable, default 100. Beyond limit: reject with backpressure
 
 This is sufficient for single-instance v1. Horizontal scaling (future) will

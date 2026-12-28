@@ -95,9 +95,10 @@ before converting them. There is no automatic legacy reinterpretation.
 
 Git flush stages literal base and scoped filenames and retains pending work after
 failure. Share one `GitManager` per checkout so edits wait for in-flight commits.
-When another tracked file is dirty, flush pushes without rebasing or stashing
-that file. If the remote has diverged, finish pending sibling commits and resolve
-any conflicts before retrying. Successful explicit retry finishes persistence, not configuration replay;
+Flush never pulls into a checkout behind cached readers. If the remote has
+diverged, finish local sibling commits, explicitly refresh the checkout and
+reload affected scopes, then retry persistence after resolving conflicts.
+Successful explicit retry finishes persistence, not configuration replay;
 it does not clear an authority's sticky unknown-outcome fence. Runtime imports of
 non-Mongo/non-Git adapters do not require optional peers. The Node adapter package's
 full TypeScript declarations reference `mongodb` and `simple-git` types; browser

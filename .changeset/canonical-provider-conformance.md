@@ -27,6 +27,10 @@ Git supports scoped reads and stages literal base/scoped paths. Providers sharin
 a GitManager queue edits behind in-flight flushes. Failed flushes retain pending
 persistence. The legacy server attempts remaining dirty layers before reporting
 flush failures and reloads cached scopes on refresh or explicit provider reload.
+Breaking for Git users: flush no longer implicitly pulls before pushing. If a
+push is rejected because the remote advanced, explicitly refresh (using
+`refreshProviders()` on the legacy server), resolve conflicts, then retry the
+pending flush. Do not replay configuration mutations.
 FS and Git reject writable hidden environment overlays. Represent a writable base
 and overlay as two separate providers targeting their respective files, with
 explicit ordered root bindings and writer policies. Read-only merged overlays
