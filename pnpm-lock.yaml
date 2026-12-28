@@ -243,6 +243,15 @@ importers:
         specifier: ^4.0.0
         version: 4.4.3
     devDependencies:
+      '@weaver-conf/storage-provider-local-storage':
+        specifier: workspace:*
+        version: link:../storage-provider-local-storage
+      '@weaver-conf/storage-provider-static-json':
+        specifier: workspace:*
+        version: link:../storage-provider-static-json
+      '@weaver-conf/storage-providers':
+        specifier: workspace:*
+        version: link:../storage-providers
       typescript:
         specifier: ^5.8.3
         version: 5.9.3

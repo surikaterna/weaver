@@ -6,6 +6,7 @@ import type {
   ConfigurationStorageProvider,
   WriteResult,
 } from "@weaver-conf/config-types";
+import { filesystemLayerPath } from "./filesystem-layer-path";
 import {
   createFileSystemStorageProvider,
   type FileSystemStorageProvider,
@@ -30,8 +31,8 @@ class GitStorageProvider implements ConfigurationStorageProvider {
   private readonly fsp: FileSystemStorageProvider;
   private readonly gitManager: GitManager;
   private readonly filePath: string;
-  private readonly dirtyKeys: string[] = [];
-  private isDirty = false;
+  private readonly pending: { file: string; summary: string }[] = [];
+  private flushing: Promise<void> | undefined;
 
   constructor(options: GitStorageProviderOptions) {
     this.id = options.id;
@@ -52,7 +53,7 @@ class GitStorageProvider implements ConfigurationStorageProvider {
       id: `${options.id}-fsp`,
       layer: options.layer,
       filePath: absoluteFilePath,
-      writable: true,
+      writable: this.writable,
       environmentOverlayPath: envOverlay,
     });
   }
@@ -61,8 +62,12 @@ class GitStorageProvider implements ConfigurationStorageProvider {
     return this.fsp.load();
   }
 
+  async loadLayer(layer: string): Promise<ConfigurationLayerData> {
+    return this.fsp.loadLayer(layer);
+  }
+
   get dirty(): boolean {
-    return this.isDirty;
+    return this.pending.length > 0;
   }
 
   async write(key: string, value: unknown): Promise<WriteResult> {
@@ -80,12 +85,12 @@ class GitStorageProvider implements ConfigurationStorageProvider {
         error: { code: "READONLY", message: "Provider is read-only" },
       };
     }
-    const result = this.fsp.writeLayer
-      ? await this.fsp.writeLayer(layer, key, value)
-      : await this.fsp.write(key, value);
+    const result = await this.fsp.writeLayer(layer, key, value);
     if (result.success) {
-      this.dirtyKeys.push(`set ${layer}:${key}`);
-      this.isDirty = true;
+      this.pending.push({
+        file: filesystemLayerPath(this.filePath, this.layer, layer),
+        summary: `set ${layer}:${key}`,
+      });
     }
     return result;
   }
@@ -101,30 +106,41 @@ class GitStorageProvider implements ConfigurationStorageProvider {
         error: { code: "READONLY", message: "Provider is read-only" },
       };
     }
-    const result = this.fsp.removeLayer
-      ? await this.fsp.removeLayer(layer, key)
-      : await this.fsp.remove(key);
+    const result = await this.fsp.removeLayer(layer, key);
     if (result.success) {
-      this.dirtyKeys.push(`remove ${layer}:${key}`);
-      this.isDirty = true;
+      this.pending.push({
+        file: filesystemLayerPath(this.filePath, this.layer, layer),
+        summary: `remove ${layer}:${key}`,
+      });
     }
     return result;
   }
 
   async flush(): Promise<void> {
-    if (!this.isDirty) return;
+    // Serialize flush callers without dropping writes appended during a commit.
+    while (this.flushing) await this.flushing;
+    if (!this.dirty) return;
+    const flushing = this.flushPending();
+    this.flushing = flushing;
+    try {
+      await flushing;
+    } finally {
+      this.flushing = undefined;
+    }
+  }
+
+  private async flushPending(): Promise<void> {
+    const batch = this.pending.slice();
     const summary =
-      this.dirtyKeys.length === 1
-        ? `config: ${this.dirtyKeys[0]}`
-        : `config: ${this.dirtyKeys.length} changes in ${this.layer}`;
-    this.dirtyKeys.length = 0;
-    this.isDirty = false;
-    const result = await this.gitManager.commitAndPush(summary, [
-      this.filePath,
-    ]);
+      batch.length === 1
+        ? `config: ${batch[0]?.summary}`
+        : `config: ${batch.length} changes in ${this.layer}`;
+    const files = [...new Set(batch.map((change) => change.file))];
+    const result = await this.gitManager.commitAndPush(summary, files);
     if (!result.success) {
       throw new Error(`Git flush failed: ${result.error}`);
     }
+    this.pending.splice(0, batch.length);
   }
 
   async revert(
@@ -151,6 +167,7 @@ export function createGitStorageProvider(
   options: GitStorageProviderOptions,
 ): ConfigurationStorageProvider & {
   dirty: boolean;
+  loadLayer(layer: string): Promise<ConfigurationLayerData>;
   flush(): Promise<void>;
   revert(
     toRevision: string,

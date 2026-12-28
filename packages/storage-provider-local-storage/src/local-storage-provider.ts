@@ -1,6 +1,12 @@
 // localStorage-backed configuration storage provider — USER and DEVICE layers
 
-import { extractErrorMessage } from "@weaver-conf/config-engine";
+import {
+  deepEqual,
+  deepRemove,
+  deepSet,
+  projectConfigurationData,
+  safeParseConfigEntries,
+} from "@weaver-conf/config-engine";
 import type {
   ConfigurationChange,
   ConfigurationLayer,
@@ -8,6 +14,7 @@ import type {
   ConfigurationStorageProvider,
   WriteResult,
 } from "@weaver-conf/config-types";
+import { createWeaverError } from "@weaver-conf/config-types";
 
 export interface LocalStorageProviderOptions {
   id: string;
@@ -33,41 +40,43 @@ class LocalStorageProvider implements ConfigurationStorageProvider {
   }
 
   async load(): Promise<ConfigurationLayerData> {
-    const raw = this.storage.getItem(this.storageKey);
-    if (raw === null) {
-      return { entries: {} };
-    }
+    let raw: string | null;
     try {
-      const parsed: unknown = JSON.parse(raw);
-      if (
-        typeof parsed !== "object" ||
-        parsed === null ||
-        Array.isArray(parsed)
-      ) {
-        console.warn(
-          `[LocalStorageProvider] Invalid data in "${this.storageKey}", expected object`,
-        );
-        return { entries: {} };
-      }
-      return { entries: parsed as Record<string, unknown> }; // SAFETY: guarded by typeof/null/array checks
+      raw = this.storage.getItem(this.storageKey);
     } catch {
-      console.warn(
-        `[LocalStorageProvider] Corrupt JSON in "${this.storageKey}", returning empty`,
+      throw createWeaverError(
+        "SERVER_DEGRADED",
+        "Configuration storage could not be read",
       );
-      return { entries: {} };
     }
+    return { entries: this.parseEntries(raw) };
   }
 
   async write(key: string, value: unknown): Promise<WriteResult> {
     try {
+      const captured = projectConfigurationData(
+        value,
+        {},
+        {
+          decide: () => "retain",
+          child: (context) => context,
+        },
+      );
+      const encoded = JSON.stringify(captured);
+      if (encoded === undefined || !deepEqual(captured, JSON.parse(encoded))) {
+        throw createWeaverError("VALIDATION_ERROR", "Value is not JSON data");
+      }
       const current = await this.loadEntries();
-      current[key] = value;
+      deepSet(current, key, captured);
       this.storage.setItem(this.storageKey, JSON.stringify(current));
       return { success: true };
-    } catch (err: unknown) {
+    } catch {
       return {
         success: false,
-        error: { code: "WRITE_ERROR", message: extractErrorMessage(err) },
+        error: {
+          code: "WRITE_ERROR",
+          message: "Configuration storage write failed",
+        },
       };
     }
   }
@@ -75,13 +84,16 @@ class LocalStorageProvider implements ConfigurationStorageProvider {
   async remove(key: string): Promise<WriteResult> {
     try {
       const current = await this.loadEntries();
-      delete current[key];
+      deepRemove(current, key);
       this.storage.setItem(this.storageKey, JSON.stringify(current));
       return { success: true };
-    } catch (err: unknown) {
+    } catch {
       return {
         success: false,
-        error: { code: "WRITE_ERROR", message: extractErrorMessage(err) },
+        error: {
+          code: "WRITE_ERROR",
+          message: "Configuration storage remove failed",
+        },
       };
     }
   }
@@ -94,28 +106,10 @@ class LocalStorageProvider implements ConfigurationStorageProvider {
     }
 
     const handler = (event: StorageEvent): void => {
-      if (event.key !== this.storageKey) return;
-
-      const oldEntries = this.parseOrEmpty(event.oldValue);
-      const newEntries = this.parseOrEmpty(event.newValue);
-
-      const changes: ConfigurationChange[] = [];
-      const allKeys = new Set([
-        ...Object.keys(oldEntries),
-        ...Object.keys(newEntries),
-      ]);
-
-      for (const k of allKeys) {
-        const oldValue: unknown = oldEntries[k];
-        const newValue: unknown = newEntries[k];
-        if (oldValue !== newValue) {
-          changes.push({ key: k, oldValue, newValue });
-        }
-      }
-
-      if (changes.length > 0) {
-        listener(changes);
-      }
+      if (event.storageArea !== this.storage) return;
+      if (event.key !== null && event.key !== this.storageKey) return;
+      // Even corruption and clear events are reload hints, never empty publications.
+      listener(this.eventChanges(event));
     };
 
     addEventListener("storage", handler as EventListener); // SAFETY: StorageEvent handler is compatible with EventListener
@@ -129,20 +123,28 @@ class LocalStorageProvider implements ConfigurationStorageProvider {
     return data.entries;
   }
 
-  private parseOrEmpty(raw: string | null): Record<string, unknown> {
+  private parseEntries(raw: string | null): Record<string, unknown> {
     if (raw === null) return {};
     try {
-      const parsed: unknown = JSON.parse(raw);
-      if (
-        typeof parsed === "object" &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-      ) {
-        return parsed as Record<string, unknown>; // SAFETY: guarded by typeof/null/array checks
-      }
-      return {};
+      return safeParseConfigEntries(JSON.parse(raw));
     } catch {
-      return {};
+      throw createWeaverError(
+        "VALIDATION_ERROR",
+        "Configuration storage contains invalid configuration data",
+      );
+    }
+  }
+
+  private eventChanges(event: StorageEvent): ConfigurationChange[] {
+    try {
+      const before = this.parseEntries(event.oldValue);
+      const after = this.parseEntries(event.newValue);
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      return [...keys]
+        .filter((key) => !deepEqual(before[key], after[key]))
+        .map((key) => ({ key, oldValue: before[key], newValue: after[key] }));
+    } catch {
+      return [];
     }
   }
 }

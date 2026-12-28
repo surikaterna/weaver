@@ -53,7 +53,7 @@ test("load returns existing data from storage", async () => {
   expect(data.entries).toEqual({ theme: "dark" });
 });
 
-test("load handles corrupt JSON gracefully", async () => {
+test("load rejects corrupt JSON", async () => {
   const storage = createMapStorage();
   storage.setItem("weaver-config", "not valid json{{{");
   const provider = createLocalStorageProvider({
@@ -62,11 +62,10 @@ test("load handles corrupt JSON gracefully", async () => {
     storageKey: "weaver-config",
     storage,
   });
-  const data = await provider.load();
-  expect(data.entries).toEqual({});
+  await expect(provider.load()).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
 });
 
-test("load handles non-object JSON gracefully", async () => {
+test("load rejects non-object JSON", async () => {
   const storage = createMapStorage();
   storage.setItem("weaver-config", JSON.stringify([1, 2, 3]));
   const provider = createLocalStorageProvider({
@@ -75,8 +74,7 @@ test("load handles non-object JSON gracefully", async () => {
     storageKey: "weaver-config",
     storage,
   });
-  const data = await provider.load();
-  expect(data.entries).toEqual({});
+  await expect(provider.load()).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
 });
 
 test("write adds entry and persists", async () => {

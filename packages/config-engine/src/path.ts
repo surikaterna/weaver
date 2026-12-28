@@ -178,6 +178,12 @@ export function buildPath(segments: readonly string[]): string {
       );
     }
     assertSafePathSegment(seg);
+    if (seg.length === 0 || seg.includes("[") || seg.includes("]")) {
+      throw createWeaverError(
+        "VALIDATION_ERROR",
+        "Path segment cannot be represented as a storage key",
+      );
+    }
     const compound = isCompoundSegment(seg);
 
     if (i === 0) {

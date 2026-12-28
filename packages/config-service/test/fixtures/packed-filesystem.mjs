@@ -16,7 +16,7 @@ export async function filesystemProof(directory) {
     await writeFile(filePath, JSON.stringify({ example: { a: 1, b: 2 } }));
     await writeFile(`${filePath}.${encodeURIComponent("mapped:layer")}.json`, JSON.stringify({ example: { a: 9, b: 3 } }));
     await writeFile(overlay, JSON.stringify({ example: { a: 5 } }));
-    const provider = storage.createFileSystemStorageProvider({ id: "filesystem", layer: "files", filePath, environmentOverlayPath: overlay, writable: true });
+    const provider = storage.createFileSystemStorageProvider({ id: "filesystem", layer: "files", filePath, environmentOverlayPath: overlay, writable: false });
     let owned = 0;
     const input = { identity: { environment: "mapped", scopePath: [] }, schemas: [{ serviceId: "example", environment: "mapped", owner: { name: "host", contact: "host@example.org" }, fragmentSlots: [], schema: { type: "object", properties: { a: { type: "number" }, b: { type: "number" } } } }], layers: [{ kind: "fixed", layer: "files", providerIds: ["filesystem"] }], providers: [{ id: provider.id, layer: provider.layer, provider, environment: { kind: "environments", environments: ["mapped"] }, operation: { kind: "load-layer", layer: "mapped:layer" }, ownership: { kind: "owned", dispose: () => { owned++; } } }] };
     let { root, reader } = await openPublicReader(service, types, input);

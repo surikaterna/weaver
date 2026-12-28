@@ -46,6 +46,60 @@ the captured provider method with its original receiver and **no arguments**;
 Provider instances are not cloned or frozen. Callback schemas validate callable
 shape, not trust, authorization or promise behavior.
 
+### Provider entries, paths and writable overlays
+
+Provider `entries` are nested documents. The authority converts canonical request
+paths to the engine's storage-key syntax exactly once; providers use its shared
+`deepSet`/`deepRemove` semantics. A literal dotted segment uses `buildPath`, not
+string concatenation. Quote-only/Unicode segments are supported. Literal `[` or
+`]` and empty strings are not addressable segments; `buildPath([])` is the root
+sentinel, not a provider leaf write. Bracket-containing **object member names**
+remain ordinary JSON data: replace/read an explicitly registered permissive object
+ancestor and access the member in the returned object. No independent child grant,
+new escape syntax, automatic schema registration or alternative path profile exists.
+
+FS/Git read-only `environmentOverlayPath` composition remains supported. A writable
+provider cannot hide an overlay above its base-only writer. Instead create two
+ordinary providers targeting the original respective files, then configure ordered
+contributions and independent writers, for example:
+
+```ts
+const base = createFileSystemStorageProvider({
+  id: "base-file", layer: "defaults", filePath: "/config/base.json", writable: true,
+});
+const overlay = createFileSystemStorageProvider({
+  id: "east-file", layer: "regional", filePath: "/config/east.json", writable: true,
+});
+const layers = [
+  { kind: "fixed", layer: "defaults", providerIds: [base.id] },
+  { kind: "fixed", layer: "regional", providerIds: [overlay.id] },
+];
+```
+
+Bind each provider's ordinary `load` and `write` methods to its corresponding layer,
+with explicit environment mapping, ownership, grants and host writer policy. A
+regional removal reveals the defaults contribution; writing defaults does not
+modify the regional file. No data-file conversion is necessary. FS native watch
+covers the base file only; use explicit reload for hidden read-only overlays or
+scoped suffix files. Root watching remains opt-in.
+
+Memory/static providers detach plain-data input and load snapshots. Static stays
+read-only. localStorage writes nested documents; missing storage (`null`) is empty,
+but empty strings, malformed JSON, nonobjects and denied reads fail. Corrupt bytes
+are never treated as empty before mutation. Its cross-document matching storage
+events (including clear/corrupt hints) trigger authoritative reload; same-window
+native storage writes do not emit these events, and SSR has no native subscription.
+Existing accidentally flattened localStorage records need a one-time application-
+directed migration: distinguish intended paths from genuine literal dotted keys
+before converting them. There is no automatic legacy reinterpretation.
+
+Git flush stages changed base and scoped files and retains pending work after
+failure. Successful explicit retry finishes persistence, not configuration replay;
+it does not clear an authority's sticky unknown-outcome fence. Runtime imports of
+non-Mongo/non-Git adapters do not require optional peers. The Node adapter package's
+full TypeScript declarations reference `mongodb` and `simple-git` types; browser
+providers' declarations and runtime graphs require neither peer nor Node built-ins.
+
 Fixed bindings require an explicit environment set or host-approved `common` mapping.
 Scope bindings require an explicit environment set and nonempty exact ordered prefix.
 Each dynamic slot expands contributors in identity order at its configured position,
