@@ -10,7 +10,7 @@ import {
   createWeaverError,
 } from "@weaver-conf/config-types";
 import { hydrateIdentity } from "../identity-hydration";
-import type { RootState } from "../root-state";
+import { type RootState, refreshIncomplete } from "../root-state";
 import { auditWrite } from "./authority-audit";
 import { publish } from "./publication";
 import {
@@ -42,7 +42,7 @@ export function sessionLayer(state: RootState) {
   return { layer: slot.layer, rank, limits: state.factory.host.sessions };
 }
 export function assertSessionWritable(state: RootState): void {
-  if (state.writeFence || state.schemaFence)
+  if (state.writeFence || state.schemaFence || refreshIncomplete(state))
     throw createWeaverError("WRITE_UNAVAILABLE", "Session changes are fenced");
 }
 

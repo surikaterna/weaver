@@ -68,6 +68,9 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@weaver-conf/storage-provider-local-storage": "workspace:*",
+    "@weaver-conf/storage-provider-static-json": "workspace:*",
+    "@weaver-conf/storage-providers": "workspace:*",
     "typescript": "^5.8.3"
   },
   "imports": {

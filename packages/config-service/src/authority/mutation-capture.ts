@@ -6,7 +6,7 @@ import {
   configurationMutationCommandsSchema,
   createWeaverError,
 } from "@weaver-conf/config-types";
-import { assertLive, type RootState } from "../root-state";
+import { assertLive, type RootState, refreshIncomplete } from "../root-state";
 import type { MutationTicket } from "./authority-write";
 import type { createCapabilityRegistry } from "./capability-registry";
 
@@ -33,7 +33,7 @@ export function captureMutations(
     throw createWeaverError("VALIDATION_ERROR", "Invalid mutation commands");
   const check = () => {
     assertLive(state);
-    if (state.writeFence || state.schemaFence)
+    if (state.writeFence || state.schemaFence || refreshIncomplete(state))
       throw createWeaverError("WRITE_UNAVAILABLE", "Mutations are fenced");
     if (registry.current(token).snapshot !== principal)
       throw createWeaverError("FORBIDDEN", "Mutation authority changed");

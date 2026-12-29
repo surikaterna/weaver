@@ -8,12 +8,15 @@ import {
   isSameScopeLayer,
   isScopedLayer,
   normalizeScopeLayer,
+  parseScopeLayer,
 } from "./scope-utils";
 
 interface StateContext {
   readonly providers: readonly ConfigurationStorageProvider[];
-  readonly layerData: ReadonlyMap<string, Record<string, unknown>>;
+  readonly layerData: Map<string, Record<string, unknown>>;
   readonly dynamicScopeEntries: Map<string, Record<string, unknown>>;
+  generation: number;
+  reloading?: Promise<void>;
 }
 
 async function warmScopeLayers(
@@ -23,13 +26,75 @@ async function warmScopeLayers(
   if (!scopePath?.length) return;
   for (const scope of scopePath) {
     const layer = `${scope.scopeId}:${scope.value}`;
-    for (const provider of state.providers) {
-      if (!hasScopedLayerIo(provider) || provider.layer !== scope.scopeId)
-        continue;
-      if (state.dynamicScopeEntries.has(layer)) continue;
-      const data = await provider.loadLayer(layer);
-      state.dynamicScopeEntries.set(layer, data.entries);
+    const owner = scopeOwner(state, scope.scopeId);
+    if (owner) await loadScope(state, owner, layer);
+  }
+}
+
+function scopeOwner(state: StateContext, scopeId: string | undefined) {
+  return state.providers.find(
+    (provider) => provider.layer === scopeId && hasScopedLayerIo(provider),
+  );
+}
+
+async function loadScope(
+  state: StateContext,
+  provider: ConfigurationStorageProvider,
+  layer: string,
+): Promise<void> {
+  if (!hasScopedLayerIo(provider)) return;
+  while (!state.dynamicScopeEntries.has(layer)) {
+    if (state.reloading) {
+      await state.reloading;
+      continue;
     }
+    const generation = state.generation;
+    const data = await provider.loadLayer(layer);
+    // A cold read may finish after a refresh or a newer write.
+    if (generation !== state.generation) continue;
+    if (!state.dynamicScopeEntries.has(layer))
+      state.dynamicScopeEntries.set(layer, data.entries);
+  }
+}
+
+async function reloadLayers(
+  state: StateContext,
+  selected: readonly ConfigurationStorageProvider[],
+  refresh: boolean,
+) {
+  const cached = state.dynamicScopeEntries;
+  const ownerOf = (layer: string) => {
+    const owner = scopeOwner(state, parseScopeLayer(layer)?.scopeId);
+    return owner && selected.includes(owner) ? owner : undefined;
+  };
+  const next = new Map<string, Record<string, unknown>>();
+  let release: (() => void) | undefined;
+  state.generation++;
+  state.reloading = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    // Providers can share a checkout. Finish every pull before reading any file.
+    if (refresh) {
+      for (const provider of selected) await provider.refresh?.();
+    }
+    // A later scope failure cannot undo the checkout pull. Keep every base
+    // that loaded successfully so patches never rebuild it from older data.
+    for (const provider of selected)
+      state.layerData.set(provider.id, (await provider.load()).entries);
+    for (const layer of cached.keys()) {
+      const owner = ownerOf(layer);
+      if (owner && hasScopedLayerIo(owner))
+        next.set(layer, (await owner.loadLayer(layer)).entries);
+    }
+    for (const [layer, entries] of next) cached.set(layer, entries);
+  } catch (error) {
+    // A pull may have changed disk even if a subsequent load failed.
+    for (const layer of cached.keys()) if (ownerOf(layer)) cached.delete(layer);
+    throw error;
+  } finally {
+    delete state.reloading;
+    release?.();
   }
 }
 
@@ -78,11 +143,17 @@ function allScopes(
 
 export function createConfigStateReader(
   providers: readonly ConfigurationStorageProvider[],
-  layerData: ReadonlyMap<string, Record<string, unknown>>,
+  layerData: Map<string, Record<string, unknown>>,
   dynamicScopeEntries: Map<string, Record<string, unknown>>,
 ) {
-  const state = { providers, layerData, dynamicScopeEntries };
+  const state = { providers, layerData, dynamicScopeEntries, generation: 0 };
   return {
+    reloadLayers: (
+      selected: readonly ConfigurationStorageProvider[],
+      refresh: boolean,
+    ) => reloadLayers(state, selected, refresh),
+    loadScope: (provider: ConfigurationStorageProvider, layer: string) =>
+      loadScope(state, provider, layer),
     getBaseEntries: () => baseEntries(state),
     getScopeState: (path: ScopeInstance[]) => scopeState(state, path),
     getAllScopes: () => allScopes(state),

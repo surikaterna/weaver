@@ -54,6 +54,25 @@ interface Dependencies {
   readonly autoFlush: () => void;
 }
 
+// A sibling layer may need to commit its own edits before a shared checkout
+// can rebase. Preserve failures, but don't starve the rest of the batch.
+export async function flushDirty(
+  providers: readonly ConfigurationStorageProvider[],
+) {
+  const failures: unknown[] = [];
+  for (const provider of providers) {
+    if (!provider.flush || !provider.dirty) continue;
+    try {
+      await provider.flush();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length)
+    throw new AggregateError(failures, "Provider flush failed");
+}
+
 function providerError(
   layer: string,
   code: string,

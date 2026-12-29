@@ -45,6 +45,13 @@ export function assertNotDisposed(state: RootState): void {
     throw createWeaverError("DISPOSED", "Configuration service is disposed");
 }
 
+export function refreshIncomplete(state: RootState): boolean {
+  return state.factory.captured.some(
+    (item) =>
+      item.refreshGroup && state.reloadFailures?.includes(item.binding.id),
+  );
+}
+
 export function assertLive(state: RootState): void {
   assertNotDisposed(state);
   if (state.factory.host.authConfig)

@@ -1,6 +1,10 @@
 // Static JSON configuration storage provider — read-only layers (CORE, APP, MODULE)
 
-import { readonlyGuard } from "@weaver-conf/config-engine";
+import {
+  cloneValue,
+  projectConfigurationData,
+  readonlyGuard,
+} from "@weaver-conf/config-engine";
 import type {
   ConfigurationLayer,
   ConfigurationLayerData,
@@ -24,12 +28,21 @@ class StaticJsonStorageProvider implements ConfigurationStorageProvider {
   constructor(options: StaticJsonProviderOptions) {
     this.id = options.id;
     this.layer = options.layer;
-    this.data = options.data;
+    // Descriptor-first capture rejects accessors without executing user code.
+    const captured = projectConfigurationData(
+      options.data,
+      {},
+      {
+        decide: () => "retain",
+        child: (context) => context,
+      },
+    );
+    this.data = captured as Record<string, unknown>; // SAFETY: retain preserves the input record shape.
   }
 
   async load(): Promise<ConfigurationLayerData> {
     return {
-      entries: JSON.parse(JSON.stringify(this.data)) as Record<string, unknown>, // SAFETY: this.data is Record<string, unknown>, JSON roundtrip preserves structure
+      entries: cloneValue(this.data),
     };
   }
 

@@ -113,11 +113,19 @@ export function createGitManager(options: GitManagerOptions): GitManager {
       try {
         return await serialize(async () => {
           await git.cwd(localPath);
-          for (const file of files) {
-            await git.add(file);
-          }
-          await git.commit(message);
-          await git.pull(["--rebase"]);
+          const paths = files.map((file) => `:(literal)${file}`);
+          await git.add(paths);
+          const staged = await git.raw([
+            "diff",
+            "--cached",
+            "--name-only",
+            "--",
+            ...paths,
+          ]);
+          if (staged)
+            await git.raw(["commit", "--only", "-m", message, "--", ...paths]);
+          // Pulling here could change other cached layers behind the service's
+          // back. Only explicit refresh coordinates a pull with cache reload.
           await git.push();
           return { success: true as const, data: undefined };
         });

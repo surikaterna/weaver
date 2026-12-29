@@ -6,11 +6,34 @@ import type {
   ConfigurationStorageProvider,
   WriteResult,
 } from "@weaver-conf/config-types";
+import { filesystemLayerPath } from "./filesystem-layer-path";
 import {
+  captureFileValue,
   createFileSystemStorageProvider,
   type FileSystemStorageProvider,
 } from "./fs-provider";
 import type { GitManager } from "./git-manager";
+
+// A manager serializes Git commands, but filesystem edits must also wait for
+// staging, commits and rebases in the same checkout (including sibling layers).
+const checkoutTails = new WeakMap<GitManager, Promise<void>>();
+const checkoutGroups = new WeakMap<GitManager, symbol>();
+const refreshGroup = Symbol.for("@weaver-conf/provider-refresh-group");
+
+function inCheckout<T>(
+  manager: GitManager,
+  task: () => Promise<T>,
+): Promise<T> {
+  const result = (checkoutTails.get(manager) ?? Promise.resolve()).then(task);
+  checkoutTails.set(
+    manager,
+    result.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return result;
+}
 
 export interface GitStorageProviderOptions {
   id: string;
@@ -23,6 +46,7 @@ export interface GitStorageProviderOptions {
 
 /** @see {@link createGitStorageProvider} — prefer the factory function for consistency */
 class GitStorageProvider implements ConfigurationStorageProvider {
+  readonly [refreshGroup]: symbol;
   readonly id: string;
   readonly layer: string;
   readonly writable: boolean;
@@ -30,14 +54,17 @@ class GitStorageProvider implements ConfigurationStorageProvider {
   private readonly fsp: FileSystemStorageProvider;
   private readonly gitManager: GitManager;
   private readonly filePath: string;
-  private readonly dirtyKeys: string[] = [];
-  private isDirty = false;
+  private readonly pending: { file: string; summary: string }[] = [];
+  private queuedEdits = 0;
 
   constructor(options: GitStorageProviderOptions) {
     this.id = options.id;
     this.layer = options.layer;
     this.writable = options.writable ?? true;
     this.gitManager = options.gitManager;
+    // Expose shared refresh identity without handing out the Git manager.
+    this[refreshGroup] = checkoutGroups.get(options.gitManager) ?? Symbol();
+    checkoutGroups.set(options.gitManager, this[refreshGroup]);
     this.filePath = options.filePath;
 
     const absoluteFilePath = join(
@@ -52,7 +79,7 @@ class GitStorageProvider implements ConfigurationStorageProvider {
       id: `${options.id}-fsp`,
       layer: options.layer,
       filePath: absoluteFilePath,
-      writable: true,
+      writable: this.writable,
       environmentOverlayPath: envOverlay,
     });
   }
@@ -61,8 +88,12 @@ class GitStorageProvider implements ConfigurationStorageProvider {
     return this.fsp.load();
   }
 
+  async loadLayer(layer: string): Promise<ConfigurationLayerData> {
+    return this.fsp.loadLayer(layer);
+  }
+
   get dirty(): boolean {
-    return this.isDirty;
+    return this.queuedEdits > 0 || this.pending.length > 0;
   }
 
   async write(key: string, value: unknown): Promise<WriteResult> {
@@ -80,14 +111,10 @@ class GitStorageProvider implements ConfigurationStorageProvider {
         error: { code: "READONLY", message: "Provider is read-only" },
       };
     }
-    const result = this.fsp.writeLayer
-      ? await this.fsp.writeLayer(layer, key, value)
-      : await this.fsp.write(key, value);
-    if (result.success) {
-      this.dirtyKeys.push(`set ${layer}:${key}`);
-      this.isDirty = true;
-    }
-    return result;
+    const captured = captureFileValue(value);
+    return this.edit(layer, `set ${layer}:${key}`, () =>
+      this.fsp.writeLayer(layer, key, captured),
+    );
   }
 
   async remove(key: string): Promise<WriteResult> {
@@ -101,37 +128,56 @@ class GitStorageProvider implements ConfigurationStorageProvider {
         error: { code: "READONLY", message: "Provider is read-only" },
       };
     }
-    const result = this.fsp.removeLayer
-      ? await this.fsp.removeLayer(layer, key)
-      : await this.fsp.remove(key);
-    if (result.success) {
-      this.dirtyKeys.push(`remove ${layer}:${key}`);
-      this.isDirty = true;
-    }
-    return result;
+    return this.edit(layer, `remove ${layer}:${key}`, () =>
+      this.fsp.removeLayer(layer, key),
+    );
   }
 
-  async flush(): Promise<void> {
-    if (!this.isDirty) return;
+  private async edit(
+    layer: string,
+    summary: string,
+    apply: () => Promise<WriteResult>,
+  ) {
+    // Service drains inspect dirty before joining a sibling's checkout queue.
+    this.queuedEdits++;
+    try {
+      return await inCheckout(this.gitManager, async () => {
+        const file = filesystemLayerPath(this.filePath, this.layer, layer);
+        const result = await apply();
+        if (result.success) this.pending.push({ file, summary });
+        return result;
+      });
+    } finally {
+      this.queuedEdits--;
+    }
+  }
+
+  flush(): Promise<void> {
+    return inCheckout(this.gitManager, () => this.flushPending());
+  }
+
+  private async flushPending(): Promise<void> {
+    if (!this.pending.length) return;
+    const batch = this.pending;
     const summary =
-      this.dirtyKeys.length === 1
-        ? `config: ${this.dirtyKeys[0]}`
-        : `config: ${this.dirtyKeys.length} changes in ${this.layer}`;
-    this.dirtyKeys.length = 0;
-    this.isDirty = false;
-    const result = await this.gitManager.commitAndPush(summary, [
-      this.filePath,
-    ]);
+      batch.length === 1
+        ? `config: ${batch[0]?.summary}`
+        : `config: ${batch.length} changes in ${this.layer}`;
+    const files = [...new Set(batch.map((change) => change.file))];
+    const result = await this.gitManager.commitAndPush(summary, files);
     if (!result.success) {
       throw new Error(`Git flush failed: ${result.error}`);
     }
+    this.pending.length = 0;
   }
 
   async revert(
     toRevision: string,
     actor: string,
   ): Promise<{ revertedCommits: number }> {
-    const result = await this.gitManager.revert(toRevision, actor);
+    const result = await inCheckout(this.gitManager, () =>
+      this.gitManager.revert(toRevision, actor),
+    );
     if (!result.success) {
       throw new Error(`Git revert failed: ${result.error}`);
     }
@@ -139,7 +185,9 @@ class GitStorageProvider implements ConfigurationStorageProvider {
   }
 
   async refresh(): Promise<void> {
-    const result = await this.gitManager.refresh();
+    const result = await inCheckout(this.gitManager, () =>
+      this.gitManager.refresh(),
+    );
     if (!result.success) {
       throw new Error(`Git refresh failed: ${result.error}`);
     }
@@ -151,6 +199,7 @@ export function createGitStorageProvider(
   options: GitStorageProviderOptions,
 ): ConfigurationStorageProvider & {
   dirty: boolean;
+  loadLayer(layer: string): Promise<ConfigurationLayerData>;
   flush(): Promise<void>;
   revert(
     toRevision: string,

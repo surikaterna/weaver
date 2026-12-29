@@ -15,7 +15,7 @@ import {
   WeaverErrorInstance,
 } from "@weaver-conf/config-types";
 import { errorData } from "../resource-ownership";
-import { assertLive, type RootState } from "../root-state";
+import { assertLive, type RootState, refreshIncomplete } from "../root-state";
 import { auditWrite, invokeAwaitedHook } from "./authority-audit";
 import { registryStore } from "./registry-storage";
 import {
@@ -78,6 +78,11 @@ function registrationGuard(
 ) {
   return () => {
     assertLive(state);
+    if (refreshIncomplete(state))
+      throw createWeaverError(
+        "WRITE_UNAVAILABLE",
+        "Provider refresh incomplete",
+      );
     if (state.schemaFence || state.writeFence)
       throw createWeaverError(
         "WRITE_UNAVAILABLE",

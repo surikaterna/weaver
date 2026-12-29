@@ -13,10 +13,11 @@ export interface CapturedBinding {
     identity: ConfigurationServiceIdentity,
   ) => Promise<ConfigurationLayerData>;
   readonly refresh?: () => Promise<void>;
+  readonly refreshGroup?: symbol;
   readonly watch?: (hint: () => void) => unknown;
 }
 
-function member(provider: object, key: string): unknown {
+function member(provider: object, key: PropertyKey): unknown {
   let current: object | null = provider;
   while (current && current !== Object.prototype) {
     const descriptor = Object.getOwnPropertyDescriptor(current, key);
@@ -67,6 +68,10 @@ export function captureBinding(
 function captureLifecycle(binding: ConfigurationServiceProviderBinding) {
   const provider = binding.provider;
   const refresh = member(provider, "refresh");
+  const group = member(
+    provider,
+    Symbol.for("@weaver-conf/provider-refresh-group"),
+  );
   if (refresh !== undefined && typeof refresh !== "function")
     throw createWeaverError("VALIDATION_ERROR", "Invalid provider refresh");
   const watch =
@@ -84,6 +89,7 @@ function captureLifecycle(binding: ConfigurationServiceProviderBinding) {
   return {
     ...(typeof refresh === "function"
       ? {
+          ...(typeof group === "symbol" ? { refreshGroup: group } : {}),
           refresh: async () => {
             await refresh.call(provider);
           },

@@ -109,7 +109,8 @@ function configGetRoute(deps: RouteFactoryDeps): RestRoute {
     method: "GET",
     path: "/v1/config/*keyPath",
     async handler(req) {
-      const key = requestKey(req);
+      const key = requestKey(req, configService);
+      if (typeof key !== "string") return key;
       const denied = readDenied(authGate, req, key);
       if (denied) return denied;
       if ("inspect" in req.query) {
@@ -131,7 +132,8 @@ function configSetRoute(deps: RouteFactoryDeps): RestRoute {
     method: "PUT",
     path: "/v1/config/*keyPath",
     async handler(req) {
-      const key = requestKey(req);
+      const key = requestKey(req, configService);
+      if (typeof key !== "string") return key;
       const layer = queryOpt(req.query, "layer") ?? "platform";
       const denied = writeDenied(authGate, req, layer, key);
       if (denied) return denied;
@@ -156,7 +158,8 @@ function configRemoveRoute(deps: RouteFactoryDeps): RestRoute {
     method: "DELETE",
     path: "/v1/config/*keyPath",
     async handler(req) {
-      const key = requestKey(req);
+      const key = requestKey(req, configService);
+      if (typeof key !== "string") return key;
       const layer = queryOpt(req.query, "layer") ?? "platform";
       const denied = writeDenied(authGate, req, layer, key);
       if (denied) return denied;
@@ -286,8 +289,27 @@ function scopeDeprovisionRoute(deps: RouteFactoryDeps): RestRoute {
   };
 }
 
-function requestKey(req: RestRequest): string {
-  return buildPath(param(req.params, "keyPath").split("/"));
+function requestKey(
+  req: RestRequest,
+  configService: WeaverConfigService,
+): string | RestResponse {
+  const segments = param(req.params, "keyPath").split("/");
+  if (
+    segments.some((part) => !part || part.includes("[") || part.includes("]"))
+  ) {
+    return writeFailureResponse(
+      configService,
+      {
+        success: false,
+        error: {
+          code: "UNSUPPORTED_OPERATION",
+          message: "Configuration path cannot be represented as a storage key",
+        },
+      },
+      "Unsupported configuration path",
+    );
+  }
+  return buildPath(segments);
 }
 
 function requestWriteContext(req: RestRequest): WriteContext {

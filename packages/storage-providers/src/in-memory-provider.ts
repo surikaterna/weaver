@@ -1,6 +1,11 @@
 // In-memory configuration storage provider — SESSION layer and test double
 
-import { deepRemove, deepSet } from "@weaver-conf/config-engine";
+import {
+  cloneValue,
+  deepRemove,
+  deepSet,
+  projectConfigurationData,
+} from "@weaver-conf/config-engine";
 import type {
   ConfigurationLayer,
   ConfigurationLayerData,
@@ -28,24 +33,26 @@ class InMemoryStorageProvider implements ConfigurationStorageProvider {
     this.id = options.id;
     this.layer = options.layer;
     this.entries =
-      options.initialEntries !== undefined ? { ...options.initialEntries } : {};
+      options.initialEntries !== undefined
+        ? copyData(options.initialEntries)
+        : {};
   }
 
   async load(): Promise<ConfigurationLayerData> {
-    return { entries: { ...this.entries } };
+    return { entries: copyData(this.entries) };
   }
 
   async loadLayer(layer: string): Promise<ConfigurationLayerData> {
     if (layer === this.layer) {
-      return { entries: { ...this.entries } };
+      return { entries: copyData(this.entries) };
     }
 
     const entries = this.scopedEntries.get(layer);
-    return { entries: entries ? { ...entries } : {} };
+    return { entries: entries ? copyData(entries) : {} };
   }
 
   async write(key: string, value: unknown): Promise<WriteResult> {
-    deepSet(this.entries, key, value);
+    deepSet(this.entries, key, copyData(value));
     return { success: true };
   }
 
@@ -55,12 +62,12 @@ class InMemoryStorageProvider implements ConfigurationStorageProvider {
     value: unknown,
   ): Promise<WriteResult> {
     if (layer === this.layer) {
-      deepSet(this.entries, key, value);
+      deepSet(this.entries, key, copyData(value));
       return { success: true };
     }
 
     const current = this.scopedEntries.get(layer) ?? {};
-    deepSet(current, key, value);
+    deepSet(current, key, copyData(value));
     this.scopedEntries.set(layer, current);
     return { success: true };
   }
@@ -81,6 +88,19 @@ class InMemoryStorageProvider implements ConfigurationStorageProvider {
     this.scopedEntries.set(layer, current);
     return { success: true };
   }
+}
+
+function copyData<T>(value: T): T {
+  // Capture own data before native cloning can invoke caller accessors.
+  const captured = projectConfigurationData(
+    value,
+    {},
+    {
+      decide: () => "retain",
+      child: (context) => context,
+    },
+  );
+  return cloneValue(captured) as T; // SAFETY: retain copies the same plain-data shape without projection.
 }
 
 /** Creates an in-memory storage provider instance. */

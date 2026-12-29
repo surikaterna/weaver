@@ -7,6 +7,8 @@ import {
   deepRemove,
   deepSet,
   isNodeError,
+  parsePath,
+  projectConfigurationData,
   safeParseConfigEntries,
 } from "@weaver-conf/config-engine";
 import type {
@@ -17,6 +19,7 @@ import type {
   WriteResult,
 } from "@weaver-conf/config-types";
 import { createWeaverError } from "@weaver-conf/config-types";
+import { filesystemLayerPath } from "./filesystem-layer-path";
 
 /** Options for creating a file-system storage provider. */
 export interface FileSystemProviderOptions {
@@ -37,9 +40,21 @@ export function validateStorageKey(key: string): void {
   if ([...key].some((char) => char.charCodeAt(0) <= 0x1f)) {
     throw new Error("Invalid key: contains control characters");
   }
-  if (key.includes("..")) {
+  if (key.split("/").includes("..")) {
     throw new Error(`Path traversal rejected: ${key}`);
   }
+  parsePath(key);
+}
+
+export function captureFileValue(value: unknown): unknown {
+  return projectConfigurationData(
+    value,
+    {},
+    {
+      decide: () => "retain",
+      child: (context) => context,
+    },
+  );
 }
 
 /** @see {@link createFileSystemStorageProvider} — prefer the factory function for consistency */
@@ -59,6 +74,12 @@ export class FileSystemStorageProvider implements ConfigurationStorageProvider {
     null;
 
   constructor(options: FileSystemProviderOptions) {
+    if (options.writable && options.environmentOverlayPath) {
+      throw createWeaverError(
+        "VALIDATION_ERROR",
+        "Writable providers require separate base and overlay bindings",
+      );
+    }
     this.id = options.id;
     this.layer = options.layer;
     this.writable = options.writable ?? false;
@@ -74,10 +95,7 @@ export class FileSystemStorageProvider implements ConfigurationStorageProvider {
   }
 
   async loadLayer(layer: string): Promise<ConfigurationLayerData> {
-    const path =
-      layer === this.layer
-        ? this.filePath
-        : `${this.filePath}.${encodeURIComponent(layer)}.json`;
+    const path = filesystemLayerPath(this.filePath, this.layer, layer);
     let entries = await this.readJsonFile(path);
     const revision = await this.getRevision(path);
 
@@ -110,13 +128,16 @@ export class FileSystemStorageProvider implements ConfigurationStorageProvider {
     }
     validateStorageKey(key);
 
-    const path =
-      layer === this.layer
-        ? this.filePath
-        : `${this.filePath}.${encodeURIComponent(layer)}.json`;
+    const captured = captureFileValue(value);
+    const encoded = JSON.stringify(captured);
+    if (encoded === undefined || !deepEqual(captured, JSON.parse(encoded))) {
+      throw createWeaverError("VALIDATION_ERROR", "Value is not JSON data");
+    }
+
+    const path = filesystemLayerPath(this.filePath, this.layer, layer);
 
     const entries = await this.readJsonFile(path);
-    deepSet(entries, key, value);
+    deepSet(entries, key, captured);
     await this.atomicWrite(path, entries);
 
     this.snapshot = JSON.parse(JSON.stringify(entries));
@@ -138,10 +159,7 @@ export class FileSystemStorageProvider implements ConfigurationStorageProvider {
     }
     validateStorageKey(key);
 
-    const path =
-      layer === this.layer
-        ? this.filePath
-        : `${this.filePath}.${encodeURIComponent(layer)}.json`;
+    const path = filesystemLayerPath(this.filePath, this.layer, layer);
 
     const entries = await this.readJsonFile(path);
     deepRemove(entries, key);

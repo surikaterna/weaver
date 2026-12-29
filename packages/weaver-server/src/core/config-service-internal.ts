@@ -268,6 +268,21 @@ export function registerInternalConfigAccess(
   internalConfigAccess.set(configService, access);
 }
 
+export function createInternalEdit(
+  service: WeaverConfigService,
+  getLayerValue: (layer: string, key: string) => Promise<unknown>,
+) {
+  return (layer: string, key: string, edit: () => Promise<WriteResult>) => {
+    // Registry persistence already holds the mutation queue. Scope markers
+    // bypass admission, so hydrate their full document before publishing.
+    if (!key.startsWith("_weaver.scope.")) return edit();
+    return serializeConfigMutation(service, async () => {
+      await getLayerValue(layer, key);
+      return edit();
+    });
+  };
+}
+
 export async function writeInternalConfig(
   configService: WeaverConfigService,
   layer: string,
