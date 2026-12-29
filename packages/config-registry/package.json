@@ -1,6 +1,6 @@
 {
   "name": "@weaver-conf/config-registry",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "private": false,
   "description": "Portable canonical schema registration and read authority for Weaver",
   "license": "MIT",
