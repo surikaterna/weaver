@@ -11,6 +11,33 @@ import { registerTestService } from "./fixtures/schema-authority.mjs";
 const scopePath = [{ scopeId: "tenant", value: "east" }];
 const layer = "tenant:east";
 
+test("service flush waits for sibling edits queued behind the first Git commit", async (t) => {
+  const localPath = await mkdtemp(join(tmpdir(), "weaver-sibling-flush-"));
+  t.after(() => rm(localPath, { recursive: true, force: true }));
+  const started = Promise.withResolvers(), resume = Promise.withResolvers(), commits = [];
+  const gitManager = {
+    localPath,
+    async commitAndPush(_message, files) {
+      commits.push(files);
+      started.resolve();
+      await resume.promise;
+      return { success: true };
+    },
+  };
+  const make = id => createGitStorageProvider({ id, layer: id, filePath: `${id}.json`, gitManager });
+  const first = make("first"), second = make("second");
+  const service = await createWeaverConfigService({ providers: [first, second], environment: "dev" });
+  await first.write("app.flag", true);
+  const drain = service.flush();
+  await started.promise;
+  const edit = second.write("app.flag", true);
+  resume.resolve();
+  await drain;
+  assert.deepEqual(commits, [["first.json"], ["second.json"]]);
+  assert.equal((await edit).success, true);
+  assert.equal(second.dirty, false);
+});
+
 test("a failed cached scope reload cannot roll back a refreshed base before patch", async () => {
   const base = createInMemoryStorageProvider({ id: "platform", layer: "platform" });
   const scope = createInMemoryStorageProvider({ id: "tenant", layer: "tenant" });

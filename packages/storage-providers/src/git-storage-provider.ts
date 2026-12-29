@@ -55,6 +55,7 @@ class GitStorageProvider implements ConfigurationStorageProvider {
   private readonly gitManager: GitManager;
   private readonly filePath: string;
   private readonly pending: { file: string; summary: string }[] = [];
+  private queuedEdits = 0;
 
   constructor(options: GitStorageProviderOptions) {
     this.id = options.id;
@@ -92,7 +93,7 @@ class GitStorageProvider implements ConfigurationStorageProvider {
   }
 
   get dirty(): boolean {
-    return this.pending.length > 0;
+    return this.queuedEdits > 0 || this.pending.length > 0;
   }
 
   async write(key: string, value: unknown): Promise<WriteResult> {
@@ -132,17 +133,23 @@ class GitStorageProvider implements ConfigurationStorageProvider {
     );
   }
 
-  private edit(
+  private async edit(
     layer: string,
     summary: string,
     apply: () => Promise<WriteResult>,
   ) {
-    return inCheckout(this.gitManager, async () => {
-      const file = filesystemLayerPath(this.filePath, this.layer, layer);
-      const result = await apply();
-      if (result.success) this.pending.push({ file, summary });
-      return result;
-    });
+    // Service drains inspect dirty before joining a sibling's checkout queue.
+    this.queuedEdits++;
+    try {
+      return await inCheckout(this.gitManager, async () => {
+        const file = filesystemLayerPath(this.filePath, this.layer, layer);
+        const result = await apply();
+        if (result.success) this.pending.push({ file, summary });
+        return result;
+      });
+    } finally {
+      this.queuedEdits--;
+    }
   }
 
   flush(): Promise<void> {
@@ -150,7 +157,7 @@ class GitStorageProvider implements ConfigurationStorageProvider {
   }
 
   private async flushPending(): Promise<void> {
-    if (!this.dirty) return;
+    if (!this.pending.length) return;
     const batch = this.pending;
     const summary =
       batch.length === 1
