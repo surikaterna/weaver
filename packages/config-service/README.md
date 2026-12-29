@@ -299,6 +299,10 @@ not arbitrary JavaScript, and cannot retract copies already delivered.
 
 `root.reloadProvider(id)` serializes a captured refresh (when present) and selected
 provider read, stages all affected ready identities/views, and atomically publishes.
+For Git, use one root and one manager per checkout. A pull restages every ready
+binding sharing that manager. If observation fails, writes remain unavailable
+until the checkout group reloads successfully. Other roots cannot observe that
+pull automatically.
 Context-independent fixed reads fan out; explicit read adapters run per full identity.
 Failure preserves last-good payload/revisions and reports sanitized provider health.
 Successful observation can repair ordinary load failure, not uncertain writes.

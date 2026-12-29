@@ -17,6 +17,8 @@ import type { GitManager } from "./git-manager";
 // A manager serializes Git commands, but filesystem edits must also wait for
 // staging, commits and rebases in the same checkout (including sibling layers).
 const checkoutTails = new WeakMap<GitManager, Promise<void>>();
+const checkoutGroups = new WeakMap<GitManager, symbol>();
+const refreshGroup = Symbol.for("@weaver-conf/provider-refresh-group");
 
 function inCheckout<T>(
   manager: GitManager,
@@ -44,6 +46,7 @@ export interface GitStorageProviderOptions {
 
 /** @see {@link createGitStorageProvider} — prefer the factory function for consistency */
 class GitStorageProvider implements ConfigurationStorageProvider {
+  readonly [refreshGroup]: symbol;
   readonly id: string;
   readonly layer: string;
   readonly writable: boolean;
@@ -58,6 +61,9 @@ class GitStorageProvider implements ConfigurationStorageProvider {
     this.layer = options.layer;
     this.writable = options.writable ?? true;
     this.gitManager = options.gitManager;
+    // Expose shared refresh identity without handing out the Git manager.
+    this[refreshGroup] = checkoutGroups.get(options.gitManager) ?? Symbol();
+    checkoutGroups.set(options.gitManager, this[refreshGroup]);
     this.filePath = options.filePath;
 
     const absoluteFilePath = join(

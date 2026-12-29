@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createFileSystemStorageProvider } from "../../storage-providers/dist/index.js";
+import { createFileSystemStorageProvider, createGitStorageProvider } from "../../storage-providers/dist/index.js";
 import { commands, writable, writableOptions, writer } from "./fixtures/writable-memory.mjs";
 import { registration } from "./fixtures/memory.mjs";
 import { principal } from "./fixtures/authority.mjs";
@@ -91,6 +91,44 @@ for (const backend of ["memory", "filesystem", "git"]) {
     assert.equal(reader.get(["flag"]), "base");
   });
 }
+
+test("one Git pull restages every prepared sibling and fences edits on incomplete reload", async (t) => {
+  const { provider: base, manager, directory } = await actualProvider(t, "git");
+  const scoped = createGitStorageProvider({ id: "sibling", layer: "regional", filePath: "other.json", gitManager: manager });
+  const input = inputFor([base, scoped]), scopePath = [{ scopeId: "region", value: "east" }];
+  const identity = { environment: "east", scopePath };
+  input.layers[1] = { kind: "scope", layer: "regional", providerIds: [scoped.id] };
+  Object.assign(input.providers[1], { scopePath, operation: { kind: "load-layer", layer: "east" } });
+  const claims = principal(input);
+  claims.grants.push({ ...claims.grants[0], identity });
+  await scoped.writeLayer("east", "alpha.cfg", { sibling: "old" });
+  const setup = await mount(base, { input, claims, host: { writers: [writer(base), writer(scoped, {
+    operation: { kind: "write-layer", layer: "east" }, flush: "required",
+  })] } });
+  t.after(() => setup.root.dispose());
+  const reader = setup.reader.withScope(scopePath);
+  await reader.prepare();
+  let broken = true, pulls = 0;
+  manager.refresh = async () => {
+    pulls++;
+    await writeFile(join(directory, "data.json"), '{"alpha":{"flag":"pulled"}}');
+    await writeFile(join(directory, "other.json.east.json"), broken ? "{" : '{"alpha":{"cfg":{"sibling":"remote"}}}');
+    return { success: true };
+  };
+  const patch = { operation: "patch", identity, layer: "regional", path: "/alpha/cfg/edited", value: true };
+  assert.equal((await setup.root.reloadProvider(base.id)).ok, false);
+  assert.equal(setup.reader.get(["flag"]), undefined);
+  assert.equal(reader.get(["cfg", "sibling"]), "old");
+  assert.equal((await setup.mutations.apply(commands(input, patch))).error.code, "WRITE_UNAVAILABLE");
+  broken = false;
+  assert.equal((await setup.root.reloadProvider(base.id)).ok, true);
+  assert.equal(pulls, 2);
+  assert.equal(setup.reader.get(["flag"]), "pulled");
+  assert.equal(reader.get(["cfg", "sibling"]), "remote");
+  assert.equal(reader.revision, setup.reader.revision);
+  await apply(setup, patch);
+  assert.deepEqual((await scoped.loadLayer("east")).entries.alpha.cfg, { sibling: "remote", edited: true });
+});
 
 test("explicit writable filesystem base and overlay bindings preserve independent files and reset fallback", async (t) => {
   const { provider: base, directory } = await actualProvider(t, "filesystem");

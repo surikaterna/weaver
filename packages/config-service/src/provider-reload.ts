@@ -59,23 +59,25 @@ export async function reloadProvider(
     admitReload(state, id, cause);
     return await state.queue.enqueue(async () => {
       const binding = admitReload(state, id, cause);
+      const targets = reloadTargets(state, binding, cause);
+      const ids = targets.map((item) => item.binding.id);
       try {
         started();
         if (!bindingUsed(state, binding))
           return { ok: true, value: undefined } as const;
         if (cause === "reload") await binding.refresh?.();
         assertReadable(state);
-        const plan = await stageReload(state, binding);
+        const plan = await stageReload(state, new Set(targets));
         assertReadable(state);
         state.reloadFailures = Object.freeze(
-          (state.reloadFailures ?? []).filter((item) => item !== id),
+          (state.reloadFailures ?? []).filter((item) => !ids.includes(item)),
         );
         if (plan) publish(state, plan, cause);
         return { ok: true, value: undefined } as const;
       } catch (error) {
         if (!state.disposed)
           state.reloadFailures = Object.freeze([
-            ...new Set([...(state.reloadFailures ?? []), id]),
+            ...new Set([...(state.reloadFailures ?? []), ...ids]),
           ]);
         if (error instanceof WeaverErrorInstance && error.code === "DISPOSED")
           throw error;
@@ -94,6 +96,18 @@ export async function reloadProvider(
       ),
     };
   }
+}
+
+function reloadTargets(
+  state: RootState,
+  binding: CapturedBinding,
+  cause: string,
+) {
+  if (cause !== "reload" || !binding.refreshGroup) return [binding];
+  return state.factory.captured.filter(
+    (item) =>
+      item.refreshGroup === binding.refreshGroup && bindingUsed(state, item),
+  );
 }
 
 function bindingUsed(state: RootState, binding: CapturedBinding): boolean {
@@ -125,32 +139,37 @@ async function observe(
 
 async function stageReload(
   state: RootState,
-  binding: CapturedBinding,
+  targets: ReadonlySet<CapturedBinding>,
 ): Promise<PublicationPlan | undefined> {
   const draft = initialPublication(state);
   const ready = new Map(state.ready);
-  const fixedTarget = state.fixed.find(
-    (item) => item.selection.captured === binding,
-  );
-  const fixed =
-    fixedTarget && binding.binding.operation.kind !== "read"
-      ? await observe(state, fixedTarget, state.factory.options.identity)
-      : undefined;
+  const fixed = new Map<CapturedBinding, LoadedContribution>();
+  for (const item of state.fixed) {
+    const binding = item.selection.captured;
+    if (targets.has(binding) && binding.binding.operation.kind !== "read")
+      fixed.set(
+        binding,
+        await observe(state, item, state.factory.options.identity),
+      );
+  }
   let changed = false;
   for (const [key, previous] of state.ready) {
-    const target = previous.contributions.find(
-      (item) => item.selection.captured === binding,
-    );
-    if (!target) continue;
-    const loaded = fixed ?? (await observe(state, target, previous.identity));
-    if (
-      deepEqual(target.layer, loaded.layer) &&
-      target.failed === loaded.failed
-    )
-      continue;
-    const contributions = previous.contributions.map((item) =>
-      item === target ? loaded : item,
-    );
+    const contributions: LoadedContribution[] = [];
+    let updated = false;
+    for (const item of previous.contributions) {
+      const binding = item.selection.captured;
+      const loaded = targets.has(binding)
+        ? (fixed.get(binding) ??
+          (await observe(state, item, previous.identity)))
+        : item;
+      contributions.push(loaded);
+      if (
+        item !== loaded &&
+        (item.failed !== loaded.failed || !deepEqual(item.layer, loaded.layer))
+      )
+        updated = true;
+    }
+    if (!updated) continue;
     ready.set(
       key,
       stageObserved(state, previous, draft.revision, contributions),
@@ -161,9 +180,9 @@ async function stageReload(
   const plan = Object.freeze({
     ...draft,
     ready,
-    fixed: fixed
-      ? state.fixed.map((item) => (item === fixedTarget ? fixed : item))
-      : state.fixed,
+    fixed: state.fixed.map(
+      (item) => fixed.get(item.selection.captured) ?? item,
+    ),
     views: stageViews(state.views, ready, state.factory.registry, true),
   });
   return Object.freeze({ ...plan, restart: publicationRestart(state, plan) });

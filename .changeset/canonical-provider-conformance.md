@@ -1,5 +1,6 @@
 ---
 "@weaver-conf/config-engine": patch
+"@weaver-conf/config-service": patch
 "@weaver-conf/weaver-server": patch
 "@weaver-conf/storage-providers": minor
 "@weaver-conf/storage-provider-local-storage": minor
@@ -31,6 +32,10 @@ Breaking for Git users: flush no longer implicitly pulls before pushing. If a
 push is rejected because the remote advanced, explicitly refresh (using
 `refreshProviders()` on the legacy server), resolve conflicts, then retry the
 pending flush. Do not replay configuration mutations.
+Within one configuration root, reloading a Git binding now restages all ready
+bindings sharing its manager. An incomplete checkout reload blocks mutations
+until a successful reload. The legacy server retains successfully reloaded base
+documents if a later scope load fails.
 FS and Git reject writable hidden environment overlays. Represent a writable base
 and overlay as two separate providers targeting their respective files, with
 explicit ordered root bindings and writer policies. Read-only merged overlays
