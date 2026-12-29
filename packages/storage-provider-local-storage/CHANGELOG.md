@@ -1,5 +1,55 @@
 # @weaver-conf/storage-provider-local-storage
 
+## 0.2.0-alpha.1
+
+### Minor Changes
+
+- [#188](https://github.com/surikaterna/weaver/pull/188) [`325163a`](https://github.com/surikaterna/weaver/commit/325163a39cd9b4780b80f711ffcfda737f1533f3) Thanks [@spralle](https://github.com/spralle)! - Conform provider snapshots and persistence to nested configuration entries.
+
+  Reject empty or literal bracket-containing segments in `buildPath` rather than
+  emitting lossy storage keys. The empty segment array remains the root sentinel.
+  The existing path grammar is unchanged: bracket-containing object member names
+  remain opaque JSON data accessible through their nearest addressable ancestor.
+  The existing REST request-key boundary returns its 400 unsupported-operation
+  response for unrepresentable segments before dispatch, rather than allowing the
+  builder rejection to become an internal server error.
+
+  Memory and static providers detach plain-data inputs and load results. Accessors
+  and unsupported executable snapshot data are rejected without invocation.
+  localStorage applies the shared nested storage-key helpers and rejects corrupt
+  stored documents rather than silently replacing them with empty data. Missing
+  storage remains an empty document; an empty string is invalid JSON. Storage
+  failures are sanitized and matching storage events are authoritative-reload hints.
+
+  Git supports scoped reads and stages literal base/scoped paths. Providers sharing
+  a GitManager queue edits behind in-flight flushes. Failed flushes retain pending
+  persistence. The legacy server attempts remaining dirty layers before reporting
+  flush failures and reloads cached scopes on refresh or explicit provider reload.
+  Breaking for Git users: flush no longer implicitly pulls before pushing. If a
+  push is rejected because the remote advanced, explicitly refresh (using
+  `refreshProviders()` on the legacy server), resolve conflicts, then retry the
+  pending flush. Do not replay configuration mutations.
+  Within one configuration root, reloading a Git binding now restages all ready
+  bindings sharing its manager. An incomplete checkout reload blocks mutations
+  until a successful reload. The legacy server retains successfully reloaded base
+  documents if a later scope load fails.
+  FS and Git reject writable hidden environment overlays. Represent a writable base
+  and overlay as two separate providers targeting their respective files, with
+  explicit ordered root bindings and writer policies. Read-only merged overlays
+  remain supported. Native FS watch covers the base file only; explicitly reload
+  overlay and scoped files.
+
+  Migration: localStorage records accidentally persisted as flattened keys must be
+  converted once, with application knowledge of which keys were intended as paths.
+  Existing literal dotted keys remain literal; there is no automatic reinterpretation
+  or alternate flat runtime profile. Use the existing engine storage-key codec.
+
+### Patch Changes
+
+- Updated dependencies [[`06739b2`](https://github.com/surikaterna/weaver/commit/06739b26b07e88f212ccc5677fee4db3c1bcb8b7), [`bdce6be`](https://github.com/surikaterna/weaver/commit/bdce6be98127a3cbec946ffd5327b5971354caea), [`18b7bb6`](https://github.com/surikaterna/weaver/commit/18b7bb6796936685f8c686ebd73d10be7984367d), [`bdce6be`](https://github.com/surikaterna/weaver/commit/bdce6be98127a3cbec946ffd5327b5971354caea), [`325163a`](https://github.com/surikaterna/weaver/commit/325163a39cd9b4780b80f711ffcfda737f1533f3), [`29bef8a`](https://github.com/surikaterna/weaver/commit/29bef8aef537866af2c613029ed14ffbda72101c), [`bdce6be`](https://github.com/surikaterna/weaver/commit/bdce6be98127a3cbec946ffd5327b5971354caea), [`34410f2`](https://github.com/surikaterna/weaver/commit/34410f2121297ca13f39c2c0220fc2466835adf2), [`209833f`](https://github.com/surikaterna/weaver/commit/209833f04acd6104fd6939f69cfb6b08ed011a39), [`e2eaf84`](https://github.com/surikaterna/weaver/commit/e2eaf842c0f3c7a6e595a902986c87f2eb7f7f35), [`df7fe52`](https://github.com/surikaterna/weaver/commit/df7fe52508accacaa4996fb2af0d30efce49cda4), [`df7fe52`](https://github.com/surikaterna/weaver/commit/df7fe52508accacaa4996fb2af0d30efce49cda4), [`faf3c64`](https://github.com/surikaterna/weaver/commit/faf3c64982b51616a9fe982f4789b1071834e4b2), [`5b18183`](https://github.com/surikaterna/weaver/commit/5b1818312aadd58504f1e207d5aefca7da778b55), [`c69e401`](https://github.com/surikaterna/weaver/commit/c69e401081d52d7f509c0031a66b29aa2137bbd2), [`bdce6be`](https://github.com/surikaterna/weaver/commit/bdce6be98127a3cbec946ffd5327b5971354caea), [`be94dad`](https://github.com/surikaterna/weaver/commit/be94dad17c0d85355402d649fce84211561bd1a6), [`ecc40cf`](https://github.com/surikaterna/weaver/commit/ecc40cfd3037add288b63fc33322b719597e1feb), [`2c7d7fd`](https://github.com/surikaterna/weaver/commit/2c7d7fdb1aee28c01e4c13841a6eb9f1c322f6b2)]:
+  - @weaver-conf/config-engine@0.2.0-alpha.1
+  - @weaver-conf/config-types@0.2.0-alpha.1
+
 ## 0.1.3-alpha.0
 
 ### Patch Changes

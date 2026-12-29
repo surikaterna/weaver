@@ -1,6 +1,6 @@
 {
   "name": "@weaver-conf/config-sessions",
-  "version": "0.1.3-alpha.0",
+  "version": "0.2.0-alpha.1",
   "description": "Override session provider with expiration, audit logging, and ephemeral storage for Weaver",
   "license": "MIT",
   "repository": {
