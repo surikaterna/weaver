@@ -13,7 +13,7 @@ import {
 
 interface StateContext {
   readonly providers: readonly ConfigurationStorageProvider[];
-  readonly layerData: ReadonlyMap<string, Record<string, unknown>>;
+  readonly layerData: Map<string, Record<string, unknown>>;
   readonly dynamicScopeEntries: Map<string, Record<string, unknown>>;
   generation: number;
   reloading?: Promise<void>;
@@ -67,7 +67,6 @@ async function reloadLayers(
     const owner = scopeOwner(state, parseScopeLayer(layer)?.scopeId);
     return owner && selected.includes(owner) ? owner : undefined;
   };
-  const base = new Map<string, Record<string, unknown>>();
   const next = new Map<string, Record<string, unknown>>();
   let release: (() => void) | undefined;
   state.generation++;
@@ -79,15 +78,16 @@ async function reloadLayers(
     if (refresh) {
       for (const provider of selected) await provider.refresh?.();
     }
+    // A later scope failure cannot undo the checkout pull. Keep every base
+    // that loaded successfully so patches never rebuild it from older data.
     for (const provider of selected)
-      base.set(provider.id, (await provider.load()).entries);
+      state.layerData.set(provider.id, (await provider.load()).entries);
     for (const layer of cached.keys()) {
       const owner = ownerOf(layer);
       if (owner && hasScopedLayerIo(owner))
         next.set(layer, (await owner.loadLayer(layer)).entries);
     }
     for (const [layer, entries] of next) cached.set(layer, entries);
-    return base;
   } catch (error) {
     // A pull may have changed disk even if a subsequent load failed.
     for (const layer of cached.keys()) if (ownerOf(layer)) cached.delete(layer);
@@ -143,7 +143,7 @@ function allScopes(
 
 export function createConfigStateReader(
   providers: readonly ConfigurationStorageProvider[],
-  layerData: ReadonlyMap<string, Record<string, unknown>>,
+  layerData: Map<string, Record<string, unknown>>,
   dynamicScopeEntries: Map<string, Record<string, unknown>>,
 ) {
   const state = { providers, layerData, dynamicScopeEntries, generation: 0 };

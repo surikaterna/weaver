@@ -11,6 +11,25 @@ import { registerTestService } from "./fixtures/schema-authority.mjs";
 const scopePath = [{ scopeId: "tenant", value: "east" }];
 const layer = "tenant:east";
 
+test("a failed cached scope reload cannot roll back a refreshed base before patch", async () => {
+  const base = createInMemoryStorageProvider({ id: "platform", layer: "platform" });
+  const scope = createInMemoryStorageProvider({ id: "tenant", layer: "tenant" });
+  await base.write("app.settings", { flag: false, sibling: "old" });
+  const service = await createWeaverConfigService({ providers: [base, scope], environment: "dev" });
+  const schemaRegistry = await registerTestService(service, "app", "dev", {
+    settings: { type: "object", properties: { flag: { type: "boolean" }, sibling: { type: "string" } } },
+  });
+  assert.equal(await service.get("app.settings.sibling", { scopePath }), "old");
+  base.refresh = async () => { await base.write("app.settings.sibling", "remote"); };
+  scope.loadLayer = async () => { throw new Error("scope unavailable"); };
+  await assert.rejects(service.refreshProviders(), /scope unavailable/);
+  assert.equal(await service.get("app.settings.sibling"), "remote");
+  const result = await service.patchRegisteredPath("platform", "/app/settings/flag", true, { schemaRegistry });
+  assert.equal(result.success, true, JSON.stringify(result));
+  await service.flush();
+  assert.deepEqual((await base.load()).entries.app.settings, { flag: true, sibling: "remote" });
+});
+
 test("registered scoped patches retain siblings from Git refresh and explicit reload", async (t) => {
   const localPath = await mkdtemp(join(tmpdir(), "weaver-scope-refresh-"));
   t.after(() => rm(localPath, { recursive: true, force: true }));

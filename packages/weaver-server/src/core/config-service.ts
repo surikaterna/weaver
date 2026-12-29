@@ -180,8 +180,7 @@ export async function createWeaverConfigService(
   function reload(selected: ConfigurationStorageProvider[], refresh: boolean) {
     return serializeConfigMutation(service, async () => {
       try {
-        const base = await reloadLayers(selected, refresh);
-        for (const [id, entries] of base) layerData.set(id, entries);
+        await reloadLayers(selected, refresh);
       } finally {
         updateRevision();
       }
